@@ -4510,6 +4510,79 @@ var require_dance = __commonJS({
   }
 });
 
+// src/game.js
+var require_game = __commonJS({
+  "src/game.js"(exports2, module2) {
+    var HEIGHT = 104;
+    var CATCH_FROM = 58;
+    var CATCH_TO = 84;
+    var LIVES = 3;
+    var MISSES_COUNT_FROM = 30;
+    var MISSES = 3;
+    var FIRE_FROM = 100;
+    var LEVELS = [
+      [0, [27, 1.7, 0.15]],
+      [10, [37, 1.35, 0.22]],
+      [30, [56, 1, 0.3]],
+      [59, [76, 0.78, 0.34]],
+      [60, [96, 0.64, 0.36]],
+      [100, [110, 0.57, 0.4]],
+      [150, [142, 0.44, 0.45]],
+      [220, [172, 0.35, 0.5]]
+    ];
+    function difficulty(score) {
+      const next = LEVELS.findIndex(([from2]) => from2 > score);
+      if (next < 0) return LEVELS[LEVELS.length - 1][1];
+      const [[from, low], [to, high]] = [LEVELS[next - 1], LEVELS[next]];
+      return low.map((n, i) => n + (high[i] - n) * (score - from) / (to - from));
+    }
+    var newGame2 = () => ({ lane: 1, score: 0, lives: LIVES, missed: 0, items: [], untilNext: 0.4, over: false, mood: null, moodLeft: 0 });
+    var onFire = (game2) => game2.score >= FIRE_FROM;
+    var missesCount = (game2) => game2.score >= MISSES_COUNT_FROM;
+    var move2 = (game2, by) => game2.over ? game2 : { ...game2, lane: Math.max(0, Math.min(2, game2.lane + by)) };
+    function step2(game2, seconds, random = Math.random) {
+      if (game2.over) return game2;
+      const next = { ...game2, untilNext: game2.untilNext - seconds, moodLeft: Math.max(0, game2.moodLeft - seconds) };
+      if (!next.moodLeft) next.mood = null;
+      const feel = (mood2) => {
+        next.mood = mood2;
+        next.moodLeft = 0.6;
+      };
+      next.items = [];
+      const [speed] = difficulty(game2.score);
+      for (const item of game2.items) {
+        const y = item.y + speed * seconds;
+        if (item.lane === next.lane && y >= CATCH_FROM && item.y <= CATCH_TO) {
+          if (item.kind === "water") {
+            next.lives--;
+            feel("wet");
+          } else {
+            next.score++;
+            next.missed = 0;
+            feel("yum");
+          }
+        } else if (y < HEIGHT) next.items.push({ ...item, y });
+        else if (item.kind !== "water" && missesCount(next) && ++next.missed >= MISSES) {
+          next.missed = 0;
+          next.lives--;
+          feel("missed");
+        }
+      }
+      if (next.untilNext <= 0) {
+        const [, gap, water] = difficulty(next.score);
+        next.items.push({ lane: Math.floor(random() * 3), y: -16, kind: random() < water ? "water" : "fish" });
+        next.untilNext = gap;
+      }
+      if (next.lives <= 0) {
+        next.lives = 0;
+        next.over = true;
+      }
+      return next;
+    }
+    module2.exports = { newGame: newGame2, step: step2, move: move2, difficulty, onFire, missesCount, LIVES, MISSES };
+  }
+});
+
 // src/draw.js
 var require_draw = __commonJS({
   "src/draw.js"(exports2, module2) {
@@ -4518,6 +4591,7 @@ var require_draw = __commonJS({
     var { nameOf } = require_pets();
     var { roamAt } = require_roam();
     var { danceMove } = require_dance();
+    var { onFire, missesCount, MISSES } = require_game();
     var { levelInfo: levelInfo2, xpToday, fullDay, DAILY_XP } = require_pet();
     var TILE2 = 48;
     var GAP = 8;
@@ -4878,16 +4952,32 @@ var require_draw = __commonJS({
       text(c, want === "dream" ? "ZZZ" : word, word.length > 4 ? 30 : 28, 39, "#ffffff");
       return c;
     }
+    var FLAMES = [[3, 6, 9, 7, 11, 14, 10, 12, 8, 10, 6, 3], [4, 8, 6, 10, 13, 10, 13, 9, 11, 7, 7, 4], [2, 7, 10, 12, 9, 12, 15, 11, 7, 9, 5, 4]];
+    function drawFlames(c, x, y, frame2) {
+      FLAMES[frame2 % 3].forEach((height, i) => {
+        const base = y + 14 - Math.abs(i - 5.5) * 0.7;
+        for (const [part, color] of [[1, "#e8351f"], [0.72, "#ff7a24"], [0.42, "#ffc93d"]]) {
+          const tall = Math.round(height * part) * 2;
+          c.rect(x + i * 2, base - tall, 2, tall, color);
+        }
+      });
+      for (const i of [0, 1]) c.rect(x + 4 + (frame2 * 7 + i * 11) % 18, y - 18 - (frame2 * 5 + i * 6) % 9, 2, 2, "#ff9b3d");
+    }
     function drawGame2(game2, best, frame2, id) {
       const { food } = THEMES[id];
-      const c = new Canvas2(SCENE, TILE2 * 2 + GAP, "#151a38");
+      const hot = onFire(game2);
+      const c = new Canvas2(SCENE, TILE2 * 2 + GAP, hot ? "#2b1220" : "#151a38");
       const laneX = (lane) => lane * (TILE2 + GAP);
-      for (let i = 0; i < 14; i++) c.rect(i * 47 % SCENE, i * 29 % 100, 1, 1, "#4b5390");
+      for (let i = 0; i < 14; i++) {
+        if (hot) c.rect((i * 47 + frame2 % 2) % SCENE, 103 - (i * 29 + frame2 * 5) % 104, i % 3 ? 1 : 2, i % 3 ? 1 : 2, i % 2 ? "#b8482f" : "#e08a3a");
+        else c.rect(i * 47 % SCENE, i * 29 % 100, 1, 1, "#4b5390");
+      }
       for (const { lane, y, kind } of game2.items) {
+        if (kind === "fish" && hot) drawFlames(c, laneX(lane) + 12, Math.round(y), Math.floor((y + 36) / 9) + lane);
         if (kind === "fish") c.art(food.art, laneX(lane) + 12, Math.round(y) + food.y, food.pal, 2);
         else c.art(DROP, laneX(lane) + 16, Math.round(y), DROP_PAL, 2);
       }
-      const looks = { yum: { eyes: "happy", mouth: "open" }, wet: { eyes: "cross", mouth: "frown", ears: "flat" } };
+      const looks = { yum: { eyes: "happy", mouth: "open" }, wet: { eyes: "cross", mouth: "frown", ears: "flat" }, missed: { eyes: "sad", mouth: "frown" } };
       const pose = { eyes: "open", mouth: "smile", tail: Math.floor(frame2 / 3) % 3, ...looks[game2.over ? game2.score ? "yum" : "wet" : game2.mood] };
       drawPet(id, c, laneX(game2.over ? 1 : game2.lane), 57, 1, 1, pose);
       if (game2.over) {
@@ -4897,6 +4987,9 @@ var require_draw = __commonJS({
         text(c, String(best), 24, 24, "#aab2e8", 3);
       } else {
         for (let i = 0; i < game2.lives; i++) c.art(HEART, 3 + i * 7, 3, PAL);
+        if (missesCount(game2)) for (let i = 0; i < MISSES; i++) c.rect(4 + i * 7, 11, 3, 3, i < game2.missed ? "#ffb347" : hot ? "#5a3040" : "#363d70");
+        const wide = String(game2.score).length * 8;
+        c.rect(148 - wide / 2 - 2, 1, wide + 3, 16, hot ? "#2b1220" : "#151a38");
         text(c, String(game2.score), 148, 3, PAL.y, 2);
       }
       return c;
@@ -4920,46 +5013,6 @@ var require_draw = __commonJS({
       return c;
     }
     module2.exports = { drawSwitch: drawSwitch2, ROLES: ROLES2, TILE: TILE2, ZOOM_STEPS: ZOOM_STEPS2, drawStatsKey: drawStatsKey2, drawZoomies: drawZoomies2, drawGame: drawGame2, drawControl: drawControl2, drawTile: drawTile2, drawScene: drawScene2, sceneTile: sceneTile2 };
-  }
-});
-
-// src/game.js
-var require_game = __commonJS({
-  "src/game.js"(exports2, module2) {
-    var HEIGHT = 104;
-    var CATCH_FROM = 58;
-    var CATCH_TO = 84;
-    var LIVES = 3;
-    var newGame2 = () => ({ lane: 1, score: 0, lives: LIVES, items: [], untilNext: 0.4, over: false, mood: null, moodLeft: 0 });
-    var speed = (score) => Math.min(80, 34 + score * 2);
-    var spacing = (score) => Math.max(0.75, 1.5 - score * 0.04);
-    var move2 = (game2, by) => game2.over ? game2 : { ...game2, lane: Math.max(0, Math.min(2, game2.lane + by)) };
-    function step2(game2, seconds, random = Math.random) {
-      if (game2.over) return game2;
-      const next = { ...game2, untilNext: game2.untilNext - seconds, moodLeft: Math.max(0, game2.moodLeft - seconds) };
-      if (!next.moodLeft) next.mood = null;
-      next.items = [];
-      for (const item of game2.items) {
-        const y = item.y + speed(game2.score) * seconds;
-        if (item.lane === next.lane && y >= CATCH_FROM && y <= CATCH_TO) {
-          if (item.kind === "water") {
-            next.lives--;
-            next.mood = "wet";
-          } else {
-            next.score++;
-            next.mood = "yum";
-          }
-          next.moodLeft = 0.6;
-        } else if (y < HEIGHT) next.items.push({ ...item, y });
-      }
-      if (next.untilNext <= 0) {
-        next.items.push({ lane: Math.floor(random() * 3), y: -16, kind: random() < 0.32 ? "water" : "fish" });
-        next.untilNext = spacing(next.score);
-      }
-      if (next.lives <= 0) next.over = true;
-      return next;
-    }
-    module2.exports = { newGame: newGame2, step: step2, move: move2, LIVES };
   }
 });
 

@@ -117,7 +117,21 @@ You'll see who's coming in before anything is replaced, and a copy of the pets t
 
 ## The catching game
 
-The top six keys are the screen and the bottom row is **Left**, **Quit** and **Right**. Catch the snacks (fish for Simba, bones for Cleo, carrots for Charlie, strawberries for Fred) and dodge the water. You have three lives, and it keeps getting faster.
+![The game at three stages: slow at the start, faster from 60, and burning snacks on a dark red background from 100](docs/game.gif)
+
+The top six keys are the screen and the bottom row is **Left**, **Quit** and **Right**. Catch the snacks (fish for Simba, bones for Cleo, carrots for Charlie, strawberries for Fred) and dodge the water. You have three lives.
+
+It starts easy and keeps getting harder:
+
+| Score | What happens |
+|---|---|
+| 0 to 30 | Slow at first, then building up |
+| 30 | Missing three snacks in a row costs a life. Small squares under the hearts show how many you've missed, and one catch clears them |
+| 60 | A sudden jump in speed |
+| 100 | The snacks catch fire, and it gets steeper from here |
+| 220 | Top speed |
+
+Letting water go by is never a miss.
 
 ## Build it yourself
 

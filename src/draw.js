@@ -3,6 +3,7 @@ const { drawPet, drawPeek } = require('./draw-pet');
 const { nameOf } = require('./pets');
 const { roamAt } = require('./roam');
 const { danceMove } = require('./dance');
+const { onFire, missesCount, MISSES } = require('./game');
 const { levelInfo, xpToday, fullDay, DAILY_XP } = require('./pet');
 
 const TILE = 48;
@@ -299,17 +300,32 @@ function drawBubble(want, frame, id) {
   return c;
 }
 
+// From 100 points the food burns, never the water. Flames stream up behind it as it falls.
+const FLAMES = [[3, 6, 9, 7, 11, 14, 10, 12, 8, 10, 6, 3], [4, 8, 6, 10, 13, 10, 13, 9, 11, 7, 7, 4], [2, 7, 10, 12, 9, 12, 15, 11, 7, 9, 5, 4]];
+function drawFlames(c, x, y, frame) {
+  FLAMES[frame % 3].forEach((height, i) => {
+    const base = y + 14 - Math.abs(i - 5.5) * 0.7; // starts behind the food
+    for (const [part, color] of [[1, '#e8351f'], [0.72, '#ff7a24'], [0.42, '#ffc93d']]) { const tall = Math.round(height * part) * 2; c.rect(x + i * 2, base - tall, 2, tall, color); }
+  });
+  for (const i of [0, 1]) c.rect(x + 4 + ((frame * 7 + i * 11) % 18), y - 18 - ((frame * 5 + i * 6) % 9), 2, 2, '#ff9b3d'); // sparks
+}
+
 // Game mode: the top six keys are the screen.
 function drawGame(game, best, frame, id) {
   const { food } = THEMES[id];
-  const c = new Canvas(SCENE, TILE * 2 + GAP, '#151a38');
+  const hot = onFire(game);
+  const c = new Canvas(SCENE, TILE * 2 + GAP, hot ? '#2b1220' : '#151a38');
   const laneX = (lane) => lane * (TILE + GAP);
-  for (let i = 0; i < 14; i++) c.rect((i * 47) % SCENE, (i * 29) % 100, 1, 1, '#4b5390');
+  for (let i = 0; i < 14; i++) {
+    if (hot) c.rect((i * 47 + (frame % 2)) % SCENE, 103 - (i * 29 + frame * 5) % 104, i % 3 ? 1 : 2, i % 3 ? 1 : 2, i % 2 ? '#b8482f' : '#e08a3a'); // embers
+    else c.rect((i * 47) % SCENE, (i * 29) % 100, 1, 1, '#4b5390');
+  }
   for (const { lane, y, kind } of game.items) {
+    if (kind === 'fish' && hot) drawFlames(c, laneX(lane) + 12, Math.round(y), Math.floor((y + 36) / 9) + lane); // y starts above the screen
     if (kind === 'fish') c.art(food.art, laneX(lane) + 12, Math.round(y) + food.y, food.pal, 2);
     else c.art(DROP, laneX(lane) + 16, Math.round(y), DROP_PAL, 2);
   }
-  const looks = { yum: { eyes: 'happy', mouth: 'open' }, wet: { eyes: 'cross', mouth: 'frown', ears: 'flat' } };
+  const looks = { yum: { eyes: 'happy', mouth: 'open' }, wet: { eyes: 'cross', mouth: 'frown', ears: 'flat' }, missed: { eyes: 'sad', mouth: 'frown' } };
   const pose = { eyes: 'open', mouth: 'smile', tail: Math.floor(frame / 3) % 3, ...looks[game.over ? (game.score ? 'yum' : 'wet') : game.mood] };
   drawPet(id, c, laneX(game.over ? 1 : game.lane), 57, 1, 1, pose);
   if (game.over) {
@@ -319,6 +335,9 @@ function drawGame(game, best, frame, id) {
     text(c, String(best), 24, 24, '#aab2e8', 3);
   } else {
     for (let i = 0; i < game.lives; i++) c.art(HEART, 3 + i * 7, 3, PAL);
+    if (missesCount(game)) for (let i = 0; i < MISSES; i++) c.rect(4 + i * 7, 11, 3, 3, i < game.missed ? '#ffb347' : hot ? '#5a3040' : '#363d70'); // three in a row cost a life
+    const wide = String(game.score).length * 8;
+    c.rect(148 - wide / 2 - 2, 1, wide + 3, 16, hot ? '#2b1220' : '#151a38'); // food passes behind the score
     text(c, String(game.score), 148, 3, PAL.y, 2);
   }
   return c;

@@ -219,3 +219,47 @@ test('a sleeping pet keeps resting while another is out, and nothing else change
   assert.strictEqual(awake.energy, 40);
   assert.strictEqual(switchTo(out, 'cat', hour - 1000).pets.cat.energy, 65); // a clock set back takes nothing away
 });
+
+const { difficulty, onFire } = require('../src/game');
+
+test('the game starts easy and gets harder all the way up', () => {
+  let last = difficulty(0);
+  assert.ok(last[0] < 34 && last[1] > 1.5); // gentler than it used to be
+  for (let score = 1; score <= 220; score++) {
+    const now = difficulty(score);
+    assert.ok(now[0] > last[0] && now[1] < last[1] && now[2] > last[2], `at ${score}`);
+    last = now;
+  }
+  assert.deepEqual(difficulty(5000), last); // and then it holds
+  const rise = (score) => difficulty(score)[0] - difficulty(score - 1)[0];
+  assert.ok(rise(60) > 15 && [30, 59, 61, 100, 150].every((score) => rise(score) < 2)); // the step up at 60
+});
+test('three missed snacks in a row cost one life, from 30 points on and just the same past 100', () => {
+  const miss = (game) => step({ ...game, untilNext: 99, items: [{ lane: 0, y: 103, kind: 'fish' }] }, 0.1);
+  for (const [score, lives] of [[0, 3], [29, 3], [30, 2], [100, 2], [300, 2]]) {
+    let game = { ...newGame(), score };
+    game = miss(miss(game));
+    assert.equal(game.lives, 3, `two misses at ${score}`);
+    assert.equal(miss(game).lives, lives, `three misses at ${score}`);
+  }
+  let game = miss(miss({ ...newGame(), score: 150 }));
+  game = step({ ...game, items: [{ lane: 1, y: 60, kind: 'fish' }] }, 0.1); // a catch starts the count again
+  assert.deepEqual([game.missed, miss(miss(game)).lives], [0, 3]);
+  const dodged = step({ ...newGame(), score: 150, missed: 2, untilNext: 99, items: [{ lane: 0, y: 103, kind: 'water' }] }, 0.1);
+  assert.deepEqual([dodged.missed, dodged.lives], [2, 3]); // letting water go by is what you should do
+});
+test('nothing slips past the pet, even at top speed or when the deck is slow', () => {
+  for (const wait of [0.05, 0.125, 0.3]) for (let from = -16; from < 58; from += 3) {
+    let game = { ...newGame(), score: 400, untilNext: 99, items: [{ lane: 1, y: from, kind: 'fish' }] };
+    while (game.items.length) game = step(game, wait);
+    assert.equal(game.score, 401);
+  }
+});
+test('the fire starts at 100, and every pet can play through it', () => {
+  assert.deepEqual([99, 100, 101].map((score) => onFire({ score })), [false, true, true]);
+  const { drawGame } = require('../src/draw');
+  for (const { id } of PETS) for (const score of [0, 30, 99, 100, 1234]) for (const mood of [null, 'yum', 'wet', 'missed']) {
+    const game = { ...newGame(), score, mood, missed: 2, items: [{ lane: 0, y: -16, kind: 'fish' }, { lane: 2, y: 90, kind: 'water' }] };
+    drawGame(game, 45, 3, id); drawGame({ ...game, over: true }, 45, 3, id);
+  }
+});
