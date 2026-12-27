@@ -120,3 +120,38 @@ test('he asks for his lowest need, or love when all is well', () => {
   assert.equal(wants({ ...fine, fun: 40 }), 'game');
   assert.equal(wants({ ...fine, asleep: true }), 'dream');
 });
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { loadSave, writeSave } = require('../src/save');
+
+test('progress is kept, and a damaged or missing save falls back to the backup', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deckpet-'));
+  const file = path.join(dir, 'pet.json');
+  const pet = { ...newPet(1000), xp: 5000 };
+  assert.equal(loadSave(file), null);
+  writeSave(file, pet);
+  assert.deepEqual(loadSave(file), pet);
+  for (const damage of ['', '{"food":', '\0'.repeat(300), '{"food":50,"updated":1,"xp":null}']) {
+    fs.writeFileSync(file, damage);
+    assert.equal(loadSave(file).xp, 5000);
+  }
+  assert.ok(fs.existsSync(file + '.damaged'));
+  fs.unlinkSync(file);
+  assert.equal(loadSave(file).xp, 5000);
+  fs.rmSync(dir, { recursive: true });
+});
+
+const { toFile, fromFile } = require('../src/transfer');
+
+test('an exported pet comes back the same, and bad files are refused', () => {
+  const now = 1e12;
+  const pet = { ...newPet(now - 1000), xp: 5000, best: 45, food: 33.5, xpDay: '2026-12-26', xpToday: 30, asleep: true };
+  assert.deepEqual(fromFile(toFile(pet), now), pet);
+  assert.deepEqual(fromFile(JSON.stringify(pet), now), pet);
+  assert.equal(fromFile(toFile({ ...pet, updated: now * 2 }), now).updated, now);
+  assert.equal(fromFile(toFile({ ...pet, food: 9999 }), now).food, 100);
+  assert.equal('extra' in fromFile(toFile({ ...pet, extra: 1 }), now), false);
+  for (const bad of ['', 'hello', 'null', '[]', '{}', '{"type":"deck-pet"}', toFile(pet).slice(0, 60), toFile({ ...pet, xp: -5 }), toFile({ ...pet, xp: 'lots' })]) assert.equal(fromFile(bad, now), null);
+});

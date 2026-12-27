@@ -4655,8 +4655,118 @@ var require_layout = __commonJS({
   }
 });
 
+// src/save.js
+var require_save = __commonJS({
+  "src/save.js"(exports2, module2) {
+    var fs = require("node:fs");
+    var BACKUP_EVERY_MS = 60 * 6e4;
+    var lastBackup = /* @__PURE__ */ new Map();
+    function writeSafely(file, text) {
+      const temp = `${file}.tmp`;
+      const handle = fs.openSync(temp, "w");
+      try {
+        fs.writeSync(handle, text);
+        fs.fsyncSync(handle);
+      } finally {
+        fs.closeSync(handle);
+      }
+      fs.renameSync(temp, file);
+    }
+    function read(file) {
+      try {
+        const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+        const { food, updated, xp = 0 } = saved;
+        return [food, updated, xp].every(Number.isFinite) ? saved : null;
+      } catch {
+        return null;
+      }
+    }
+    function loadSave2(file) {
+      const saved = read(file);
+      if (saved) return saved;
+      try {
+        if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.damaged`);
+      } catch {
+      }
+      return read(`${file}.bak`);
+    }
+    function keepCopy2(file, pet2, now = Date.now()) {
+      const copy = `${file.replace(/\.json$/, "")}-replaced-${now}.json`;
+      writeSafely(copy, JSON.stringify(pet2));
+      return copy;
+    }
+    function writeSave2(file, pet2, now = Date.now(), backupNow = false) {
+      const text = JSON.stringify(pet2);
+      try {
+        writeSafely(file, text);
+      } catch {
+      }
+      if (!backupNow && now - (lastBackup.get(file) || 0) < BACKUP_EVERY_MS) return;
+      try {
+        writeSafely(`${file}.bak`, text);
+        lastBackup.set(file, now);
+      } catch {
+      }
+    }
+    module2.exports = { loadSave: loadSave2, writeSave: writeSave2, keepCopy: keepCopy2 };
+  }
+});
+
+// src/transfer.js
+var require_transfer = __commonJS({
+  "src/transfer.js"(exports2, module2) {
+    var { execFile } = require("node:child_process");
+    var fs = require("node:fs");
+    var os2 = require("node:os");
+    var path2 = require("node:path");
+    var { newPet: newPet2, levelInfo: levelInfo2 } = require_pet();
+    var NEEDS = ["food", "fun", "energy", "clean"];
+    var whole = (n) => Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    var toFile = (pet2) => JSON.stringify({ type: "deck-pet", version: 1, pet: pet2 }, null, 2);
+    function fromFile2(text, now) {
+      try {
+        const data = JSON.parse(String(text).replace(/^\uFEFF/, ""));
+        const from = data.type === "deck-pet" ? data.pet : data;
+        if (![...NEEDS, "updated"].every((key) => Number.isFinite(from[key]))) return null;
+        if (from.xp !== void 0 && !(Number.isFinite(from.xp) && from.xp >= 0)) return null;
+        const pet2 = { ...newPet2(now), asleep: from.asleep === true, xp: whole(from.xp), best: whole(from.best) };
+        for (const key of NEEDS) pet2[key] = Math.max(5, Math.min(100, from[key]));
+        pet2.updated = Math.min(now, Math.max(0, from.updated));
+        if (typeof from.xpDay === "string" && from.xpDay.length <= 10) Object.assign(pet2, { xpDay: from.xpDay, xpToday: whole(from.xpToday) });
+        return pet2;
+      } catch {
+        return null;
+      }
+    }
+    var describe2 = (pet2) => ({ level: levelInfo2(pet2.xp).level, xp: pet2.xp, best: pet2.best || 0 });
+    function desktop() {
+      if (process.env.DECKPET_EXPORT_DIR) return Promise.resolve(process.env.DECKPET_EXPORT_DIR);
+      return new Promise((resolve) => {
+        execFile("powershell.exe", ["-NoProfile", "-Command", '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Environment]::GetFolderPath("Desktop")'], { windowsHide: true, timeout: 1e4 }, (error, out) => {
+          const found = error ? "" : out.trim();
+          resolve(found && fs.existsSync(found) ? found : os2.homedir());
+        });
+      });
+    }
+    async function exportPet2(pet2) {
+      const folder = await desktop();
+      const name = `simba-level-${describe2(pet2).level}`;
+      for (let i = 1; i < 1e3; i++) {
+        const file = path2.join(folder, `${name}${i > 1 ? `-${i}` : ""}.deckpet`);
+        try {
+          fs.writeFileSync(file, toFile(pet2), { flag: "wx" });
+          return file;
+        } catch (error) {
+          if (error.code !== "EEXIST") throw error;
+        }
+      }
+      throw new Error("too many exports");
+    }
+    module2.exports = { toFile, fromFile: fromFile2, describe: describe2, exportPet: exportPet2 };
+  }
+});
+
 // src/index.js
-var fs = require("node:fs");
 var os = require("node:os");
 var path = require("node:path");
 var WebSocket = require_ws();
@@ -4665,6 +4775,8 @@ var { Canvas } = require_canvas();
 var { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, sceneTile } = require_draw();
 var { newGame, step, move } = require_game();
 var { assignSlots } = require_layout();
+var { loadSave, writeSave, keepCopy } = require_save();
+var { fromFile, describe, exportPet } = require_transfer();
 var SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), ".deckpet.json");
 var TICK_MS = 125;
 var IDLE_AFTER_MS = Number(process.env.DECKPET_IDLE_MS) || 45e3;
@@ -4675,20 +4787,10 @@ var CATNIP_REST_MS = 5 * 6e4;
 var arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 var ws = new WebSocket(`ws://127.0.0.1:${arg("-port")}`);
 function load() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(SAVE_FILE, "utf8"));
-    if (Number.isFinite(saved.food) && Number.isFinite(saved.updated)) return { ...newPet(saved.updated), ...saved };
-  } catch {
-  }
-  return newPet(Date.now());
+  const saved = loadSave(SAVE_FILE);
+  return saved ? { ...newPet(saved.updated), ...saved } : newPet(Date.now());
 }
-function save() {
-  try {
-    fs.writeFileSync(`${SAVE_FILE}.tmp`, JSON.stringify(pet));
-    fs.renameSync(`${SAVE_FILE}.tmp`, SAVE_FILE);
-  } catch {
-  }
-}
+var save = () => writeSave(SAVE_FILE, pet);
 var pet = advance(load(), Date.now());
 var tiles = /* @__PURE__ */ new Map();
 var slots = /* @__PURE__ */ new Map();
@@ -4800,6 +4902,37 @@ function press(context) {
   react(result.reaction);
   save();
 }
+async function answerPanel({ type, text } = {}) {
+  const now = Date.now();
+  if (type === "status") return { type: "status", pet: describe(pet) };
+  if (type === "export") {
+    try {
+      return { type: "exported", file: await exportPet(advance(pet, now)) };
+    } catch {
+      return { type: "failed", reason: "The file couldn't be saved. Is the drive full?" };
+    }
+  }
+  if (type !== "check" && type !== "import") return null;
+  const incoming = fromFile(text, now);
+  if (!incoming) return { type: "failed", reason: "That file isn't a Deck Pet export, or it's damaged. Nothing was changed." };
+  if (type === "check") return { type: "checked", pet: describe(incoming), current: describe(pet) };
+  let kept;
+  try {
+    kept = keepCopy(SAVE_FILE, pet, now);
+  } catch {
+    return { type: "failed", reason: "Your current pet couldn't be backed up, so nothing was changed." };
+  }
+  pet = advance(incoming, now);
+  writeSave(SAVE_FILE, pet, now, true);
+  game = null;
+  statsOpen = false;
+  roamStart = 0;
+  zoomStart = 0;
+  shownLevel = levelInfo(pet.xp).level;
+  lastTouch = now;
+  react("hello");
+  return { type: "imported", pet: describe(pet), kept };
+}
 function tick() {
   if (!tiles.size || ws.readyState !== WebSocket.OPEN) return;
   ticks++;
@@ -4858,7 +4991,7 @@ function draw() {
 }
 ws.on("open", () => ws.send(JSON.stringify({ event: arg("-registerEvent"), uuid: arg("-pluginUUID") })));
 ws.on("message", (raw) => {
-  const { event, context, payload } = JSON.parse(raw.toString());
+  const { event, action, context, payload } = JSON.parse(raw.toString());
   if (event === "willAppear") {
     tiles.set(context, payload?.coordinates);
     lastImage.delete(context);
@@ -4868,6 +5001,9 @@ ws.on("message", (raw) => {
     lastImage.delete(context);
     slots = assignSlots(tiles);
   } else if (event === "keyDown") press(context);
+  else if (event === "sendToPlugin") {
+    answerPanel(payload).then((reply) => reply && ws.send(JSON.stringify({ event: "sendToPropertyInspector", action, context, payload: reply })));
+  }
 });
 ws.on("close", () => {
   save();

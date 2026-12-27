@@ -8,6 +8,7 @@
       "UserTitleEnabled": false,
       "SupportedInMultiActions": false,
       "Tooltip": "Use one key for a mini pet, or a 3x3 block of keys for the full pet.",
+      "PropertyInspectorPath": "propertyInspector/index.html",
       "UUID": "com.soalverse.deckpet.tile"
     }
   ],
@@ -20,7 +21,7 @@
   "Description": "A pixel pet that lives on nine keys",
   "Category": "Deck Pet",
   "CategoryIcon": "static/icon.png",
-  "Version": "0.1.0",
+  "Version": "0.2.0",
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
   "Software": { "MinimumVersion": "3.10.188.226" },
   "Nodejs": { "Version": "20" }

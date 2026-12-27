@@ -1,4 +1,3 @@
-const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const WebSocket = require('ws');
@@ -7,6 +6,8 @@ const { Canvas } = require('./canvas');
 const { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, sceneTile } = require('./draw');
 const { newGame, step, move } = require('./game');
 const { assignSlots } = require('./layout');
+const { loadSave, writeSave, keepCopy } = require('./save');
+const { fromFile, describe, exportPet } = require('./transfer');
 
 const SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), '.deckpet.json');
 const TICK_MS = 125; // the game redraws every tick, everything else every second one
@@ -20,18 +21,10 @@ const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 const ws = new WebSocket(`ws://127.0.0.1:${arg('-port')}`);
 
 function load() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
-    if (Number.isFinite(saved.food) && Number.isFinite(saved.updated)) return { ...newPet(saved.updated), ...saved };
-  } catch {}
-  return newPet(Date.now());
+  const saved = loadSave(SAVE_FILE);
+  return saved ? { ...newPet(saved.updated), ...saved } : newPet(Date.now());
 }
-function save() {
-  try {
-    fs.writeFileSync(`${SAVE_FILE}.tmp`, JSON.stringify(pet));
-    fs.renameSync(`${SAVE_FILE}.tmp`, SAVE_FILE);
-  } catch {}
-}
+const save = () => writeSave(SAVE_FILE, pet);
 
 let pet = advance(load(), Date.now());
 const tiles = new Map(); // context -> { column, row }
@@ -128,6 +121,31 @@ function press(context) {
   save();
 }
 
+// Export and Import, from the options in Control Deck.
+async function answerPanel({ type, text } = {}) {
+  const now = Date.now();
+  if (type === 'status') return { type: 'status', pet: describe(pet) };
+  if (type === 'export') {
+    try { return { type: 'exported', file: await exportPet(advance(pet, now)) }; } catch { return { type: 'failed', reason: "The file couldn't be saved. Is the drive full?" }; }
+  }
+  if (type !== 'check' && type !== 'import') return null;
+  const incoming = fromFile(text, now);
+  if (!incoming) return { type: 'failed', reason: "That file isn't a Deck Pet export, or it's damaged. Nothing was changed." };
+  if (type === 'check') return { type: 'checked', pet: describe(incoming), current: describe(pet) };
+  let kept;
+  try { kept = keepCopy(SAVE_FILE, pet, now); } catch { return { type: 'failed', reason: "Your current pet couldn't be backed up, so nothing was changed." }; }
+  pet = advance(incoming, now);
+  writeSave(SAVE_FILE, pet, now, true);
+  game = null;
+  statsOpen = false;
+  roamStart = 0;
+  zoomStart = 0;
+  shownLevel = levelInfo(pet.xp).level;
+  lastTouch = now;
+  react('hello');
+  return { type: 'imported', pet: describe(pet), kept };
+}
+
 function tick() {
   if (!tiles.size || ws.readyState !== WebSocket.OPEN) return;
   ticks++;
@@ -178,7 +196,7 @@ function draw() {
 
 ws.on('open', () => ws.send(JSON.stringify({ event: arg('-registerEvent'), uuid: arg('-pluginUUID') })));
 ws.on('message', (raw) => {
-  const { event, context, payload } = JSON.parse(raw.toString());
+  const { event, action, context, payload } = JSON.parse(raw.toString());
   if (event === 'willAppear') {
     tiles.set(context, payload?.coordinates);
     lastImage.delete(context);
@@ -188,6 +206,9 @@ ws.on('message', (raw) => {
     lastImage.delete(context);
     slots = assignSlots(tiles);
   } else if (event === 'keyDown') press(context);
+  else if (event === 'sendToPlugin') {
+    answerPanel(payload).then((reply) => reply && ws.send(JSON.stringify({ event: 'sendToPropertyInspector', action, context, payload: reply })));
+  }
 });
 ws.on('close', () => { save(); process.exit(); });
 ws.on('error', () => process.exit(1));

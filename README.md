@@ -63,7 +63,15 @@ Looking after him earns up to 30 XP a day, so level 10 takes a full year of dail
 | 8 | A golden glow | about 7½ months |
 | 10 | A kitten companion | 1 year |
 
-His progress is saved in `.deckpet.json` in your Windows user folder. Back it up, and copy it across if you change computers.
+His progress saves by itself and survives a restart. A backup copy covers a damaged save.
+
+## Moving to another computer
+
+1. On the old computer, open Control Deck and click any Deck Pet key. In the options below the keys, click **Export pet**. A file like `simba-level-3.deckpet` appears on your Desktop.
+2. Take that file to the new computer and [install Deck Pet](#install) there.
+3. Click any Deck Pet key in Control Deck, click **Import pet** and choose the file.
+
+You'll see who's coming in before anything is replaced, and a copy of the pet that was there is kept. An export is also a good backup.
 
 ## Fish Catch
 
