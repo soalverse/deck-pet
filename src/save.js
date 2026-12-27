@@ -39,4 +39,4 @@ function writeSave(file, home, now = Date.now(), backupNow = false) {
   try { writeSafely(`${file}.bak`, text); lastBackup.set(file, now); } catch {}
 }
 
-module.exports = { loadSave, writeSave, keepCopy };
+module.exports = { loadSave, writeSave, writeSafely, keepCopy };

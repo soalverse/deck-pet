@@ -10,6 +10,7 @@ const { loadSave, writeSave, keepCopy } = require('./save');
 const { fromFile, describe, exportPets } = require('./transfer');
 const { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require('./pets');
 const { music, listen } = require('./music');
+const { offer, fillAround } = require('./fill');
 
 const SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), '.deckpet.json');
 const SWITCH_ACTION = 'com.soalverse.deckpet.switch';
@@ -32,6 +33,9 @@ const home = () => ({ current, pets: { ...pets, [current]: pet }, out: out(), ..
 const save = () => writeSave(SAVE_FILE, home());
 
 const tiles = new Map(); // context -> { column, row }
+let filling = false; // adding the rest of the 3x3 keys
+let deckSize = { columns: 5, rows: 3 };
+try { deckSize = JSON.parse(arg('-info')).devices[0].size || deckSize; } catch {}
 let slots = new Map(); // context -> 0..8
 const switches = new Set(); // contexts of Switch Pet keys
 const singles = new Map(); // contexts of one-key pets -> which pet lives there
@@ -192,13 +196,30 @@ function press(context) {
 }
 
 // Export and Import, from the options in Control Deck.
+// One 3x3 key is down: add the other eight around it.
+async function fillIn(key) {
+  if (filling || !offer(tiles.get(key), tiles.values(), deckSize)?.missing) return null;
+  filling = true;
+  save();
+  const mark = `fill-${Date.now()}`;
+  const mind = (payload) => ws.send(JSON.stringify({ event: 'setSettings', context: key, payload }));
+  mind({ fill: mark }); // so we can find this key in the saved layout
+  let reason;
+  try { reason = await fillAround(mark, deckSize, path.join(path.dirname(SAVE_FILE), '.deckpet-layout-before.json')); } catch { reason = "That didn't work, and nothing was changed. You can still drag the keys on one by one."; }
+  if (!reason) return { type: 'filling' };
+  filling = false;
+  mind({});
+  return { type: 'failed', reason };
+}
+
 async function answerPanel({ type, text, key, pet: chosen, on } = {}) {
   const now = Date.now();
   if (type === 'dance' && typeof on === 'boolean') { mayDance = on; save(); listen(on && out().length > 0, true); }
   if (type === 'choose' && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
+  if (type === 'fill' && tiles.has(key)) return fillIn(key);
   if (type === 'status' || type === 'choose' || type === 'dance') {
     const lives = singles.get(key);
-    return { type: 'status', pets: describe(home(), lives && [lives]), saved: describe(home()), dance: mayDance, ...(lives && { lives, choices: PETS }) };
+    return { type: 'status', pets: describe(home(), lives && [lives]), saved: describe(home()), dance: mayDance, ...(tiles.has(key) && { fill: offer(tiles.get(key), tiles.values(), deckSize) }), ...(lives && { lives, choices: PETS }) };
   }
   if (type === 'export') {
     if (chosen && !Object.hasOwn(home().pets, chosen)) return { type: 'failed', reason: "That pet hasn't been out yet, so there's nothing to export." };
@@ -298,7 +319,10 @@ ws.on('message', (raw) => {
       const lives = payload?.settings?.pet;
       if (isKnown(lives)) rearrange(() => singles.set(context, lives));
       else if (!singles.has(context)) chooseSingle(context, firstFree(out()));
-    } else rearrange(() => tiles.set(context, payload?.coordinates));
+    } else {
+      rearrange(() => tiles.set(context, payload?.coordinates));
+      if (payload?.settings?.fill && !filling) ws.send(JSON.stringify({ event: 'setSettings', context, payload: {} })); // left over from a try that was cut short
+    }
     lastImage.delete(context);
     slots = assignSlots(tiles);
   } else if (event === 'willDisappear') {

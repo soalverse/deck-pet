@@ -5030,7 +5030,7 @@ var require_save = __commonJS({
       } catch {
       }
     }
-    module2.exports = { loadSave: loadSave2, writeSave: writeSave2, keepCopy: keepCopy2 };
+    module2.exports = { loadSave: loadSave2, writeSave: writeSave2, writeSafely, keepCopy: keepCopy2 };
   }
 });
 
@@ -5185,6 +5185,86 @@ var require_music = __commonJS({
   }
 });
 
+// src/fill.js
+var require_fill = __commonJS({
+  "src/fill.js"(exports2, module2) {
+    var { execFile, spawn } = require("node:child_process");
+    var crypto = require("node:crypto");
+    var fs = require("node:fs");
+    var path2 = require("node:path");
+    var TILE2 = "com.soalverse.deckpet.tile";
+    var NEEDS_ROOM = "This key becomes the middle of the pet, so it needs a key on every side. Move it to the middle row, away from the left and right edges.";
+    function block(at, size) {
+      if (!at || !Number.isInteger(at.column) || !Number.isInteger(at.row)) return null;
+      if (at.column < 1 || at.row < 1 || at.column > size.columns - 2 || at.row > size.rows - 2) return null;
+      return [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => `${at.column + x},${at.row + y}`));
+    }
+    function offer2(at, tiles2, size) {
+      const spots = block(at, size);
+      const placed = [...tiles2].map((tile) => `${tile?.column},${tile?.row}`);
+      if (placed.length >= 9) return null;
+      if (!spots) return { reason: NEEDS_ROOM };
+      if (placed.some((spot) => !spots.includes(spot))) return { reason: "Some other Deck Pet (3x3) keys are too far from this one. Remove them, or click the key in the middle of the pet." };
+      return { missing: 9 - placed.length };
+    }
+    var newId = () => [8, 4, 4, 4, 12].map((n) => Array.from({ length: n }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[crypto.randomInt(36)]).join("")).join("-");
+    function fillLayout(layout, mark, size) {
+      const [spot, middle] = Object.entries(layout.Actions || {}).find(([, key]) => key?.UUID === TILE2 && key.Settings?.fill === mark) || [];
+      if (!middle) return { lost: true };
+      const [column, row] = spot.split(",").map(Number);
+      const spots = block({ column, row }, size);
+      if (!spots) return { lost: true };
+      const busy = spots.filter((at) => layout.Actions[at] && layout.Actions[at].UUID !== TILE2).length;
+      if (busy) return { busy };
+      const Actions = { ...layout.Actions };
+      for (const at of spots) if (!Actions[at]) Actions[at] = { ...middle, ActionID: newId(), Settings: {} };
+      Actions[spot] = { ...middle, Settings: {} };
+      return { layout: { ...layout, Actions } };
+    }
+    var read = (file) => JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+    function findLayout(folder, mark) {
+      for (const entry of fs.readdirSync(folder, { recursive: true })) {
+        if (path2.basename(entry) !== "manifest.json") continue;
+        const file = path2.join(folder, entry);
+        try {
+          if (Object.values(read(file).Actions || {}).some((key) => key?.Settings?.fill === mark)) return file;
+        } catch {
+        }
+      }
+      return null;
+    }
+    function deckApp() {
+      if (process.env.DECKPET_APP) return Promise.resolve(JSON.parse(process.env.DECKPET_APP));
+      return new Promise((resolve) => {
+        execFile("powershell.exe", ["-NoProfile", "-Command", `[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process -Id ${process.ppid}).Path`], { windowsHide: true, timeout: 1e4 }, (error, out2) => {
+          const file = error ? "" : out2.trim();
+          const owns = file && process.execPath.toLowerCase().startsWith(`${path2.dirname(file).toLowerCase()}${path2.sep}`);
+          resolve(owns ? { pid: process.ppid, file } : null);
+        });
+      });
+    }
+    async function fillAround2(mark, size, backup) {
+      const folder = process.env.DECKPET_LAYOUTS || path2.join(__dirname, "..", "..", "..", "profiles");
+      let file = null;
+      for (let tries = 0; !file && tries < 20; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        try {
+          file = findLayout(folder, mark);
+        } catch {
+        }
+      }
+      const app = file && await deckApp();
+      if (!app) return "Control Deck's layout couldn't be read, so nothing was changed. You can still drag the keys on one by one.";
+      const { busy, lost } = fillLayout(read(file), mark, size);
+      if (busy) return `${busy === 1 ? "1 of the keys around this one is" : `${busy} of the keys around this one are`} in use. Move ${busy === 1 ? "it" : "them"} first, then try again. Nothing was changed.`;
+      if (lost) return NEEDS_ROOM;
+      spawn(process.execPath, [path2.join(__dirname, "fill-in.js"), JSON.stringify({ file, mark, size, backup, app })], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+      return null;
+    }
+    module2.exports = { offer: offer2, fillLayout, findLayout, fillAround: fillAround2, read, TILE: TILE2 };
+  }
+});
+
 // src/index.js
 var os = require("node:os");
 var path = require("node:path");
@@ -5198,6 +5278,7 @@ var { loadSave, writeSave, keepCopy } = require_save();
 var { fromFile, describe, exportPets } = require_transfer();
 var { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require_pets();
 var { music, listen } = require_music();
+var { offer, fillAround } = require_fill();
 var SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), ".deckpet.json");
 var SWITCH_ACTION = "com.soalverse.deckpet.switch";
 var SINGLE_ACTION = "com.soalverse.deckpet.single";
@@ -5216,6 +5297,12 @@ var pet = pets[current];
 var home = () => ({ current, pets: { ...pets, [current]: pet }, out: out(), ...!mayDance && { dance: false } });
 var save = () => writeSave(SAVE_FILE, home());
 var tiles = /* @__PURE__ */ new Map();
+var filling = false;
+var deckSize = { columns: 5, rows: 3 };
+try {
+  deckSize = JSON.parse(arg("-info")).devices[0].size || deckSize;
+} catch {
+}
 var slots = /* @__PURE__ */ new Map();
 var switches = /* @__PURE__ */ new Set();
 var singles = /* @__PURE__ */ new Map();
@@ -5386,6 +5473,24 @@ function press(context) {
   react(result.reaction);
   save();
 }
+async function fillIn(key) {
+  if (filling || !offer(tiles.get(key), tiles.values(), deckSize)?.missing) return null;
+  filling = true;
+  save();
+  const mark = `fill-${Date.now()}`;
+  const mind = (payload) => ws.send(JSON.stringify({ event: "setSettings", context: key, payload }));
+  mind({ fill: mark });
+  let reason;
+  try {
+    reason = await fillAround(mark, deckSize, path.join(path.dirname(SAVE_FILE), ".deckpet-layout-before.json"));
+  } catch {
+    reason = "That didn't work, and nothing was changed. You can still drag the keys on one by one.";
+  }
+  if (!reason) return { type: "filling" };
+  filling = false;
+  mind({});
+  return { type: "failed", reason };
+}
 async function answerPanel({ type, text, key, pet: chosen, on } = {}) {
   const now = Date.now();
   if (type === "dance" && typeof on === "boolean") {
@@ -5394,9 +5499,10 @@ async function answerPanel({ type, text, key, pet: chosen, on } = {}) {
     listen(on && out().length > 0, true);
   }
   if (type === "choose" && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
+  if (type === "fill" && tiles.has(key)) return fillIn(key);
   if (type === "status" || type === "choose" || type === "dance") {
     const lives = singles.get(key);
-    return { type: "status", pets: describe(home(), lives && [lives]), saved: describe(home()), dance: mayDance, ...lives && { lives, choices: PETS } };
+    return { type: "status", pets: describe(home(), lives && [lives]), saved: describe(home()), dance: mayDance, ...tiles.has(key) && { fill: offer(tiles.get(key), tiles.values(), deckSize) }, ...lives && { lives, choices: PETS } };
   }
   if (type === "export") {
     if (chosen && !Object.hasOwn(home().pets, chosen)) return { type: "failed", reason: "That pet hasn't been out yet, so there's nothing to export." };
@@ -5506,7 +5612,10 @@ ws.on("message", (raw) => {
       const lives = payload?.settings?.pet;
       if (isKnown(lives)) rearrange(() => singles.set(context, lives));
       else if (!singles.has(context)) chooseSingle(context, firstFree(out()));
-    } else rearrange(() => tiles.set(context, payload?.coordinates));
+    } else {
+      rearrange(() => tiles.set(context, payload?.coordinates));
+      if (payload?.settings?.fill && !filling) ws.send(JSON.stringify({ event: "setSettings", context, payload: {} }));
+    }
     lastImage.delete(context);
     slots = assignSlots(tiles);
   } else if (event === "willDisappear") {

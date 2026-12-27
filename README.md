@@ -22,11 +22,25 @@ Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the do
 
 | Action | What it does |
 |---|---|
-| **Deck Pet (3x3)** | The full pet. Drag it onto each key of a 3x3 block; each key works out its own job from where it sits. |
+| **Deck Pet (3x3)** | The full pet, on nine keys. You only drag one: see [Placing the 3x3 pet](#placing-the-3x3-pet). |
 | **Deck Pet (1 key)** | A mini pet. Each press gives it whatever it needs most. Click the key in Control Deck to choose who lives there. |
 | **Switch Pet** | Optional. Swaps the 3x3 pet for the next one, and shows who that is. |
 
 **Updating:** quit Control Deck, copy the new folder over the old one, and open it again. Your pets keep their levels.
+
+## Placing the 3x3 pet
+
+**The key you drag is always the middle of the pet.** The other eight go in a ring around it, so the 8 keys touching it, corners included, need to be empty first.
+
+![On the left, one pet key in the middle with eight empty keys around it. On the right, all nine keys filled in](docs/placement.png)
+
+1. Make room: clear a square of 3 by 3 keys.
+2. Drag **Deck Pet (3x3)** to the **middle** of that square. On the D6 that's the middle row, on any key except the far left and far right.
+3. Click that key in Control Deck. In the options below the keys, choose **Add the other 8 keys**, then **Close and add them**.
+
+Control Deck closes for about 10 seconds and opens again with the whole pet in place. If one of the 8 keys is in use, it tells you and changes nothing. A copy of the page from before is saved as `.deckpet-layout-before.json` in your user folder.
+
+You can also drag **Deck Pet (3x3)** onto all nine keys yourself. Each key works out its own job from where it sits.
 
 ## The pets
 

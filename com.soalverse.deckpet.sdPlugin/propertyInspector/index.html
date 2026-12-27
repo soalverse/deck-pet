@@ -17,6 +17,14 @@
 </style>
 </head>
 <body>
+<div id="rest" hidden>
+  <p id="room"></p>
+  <button id="fill" class="main"></button>
+  <div id="sure" hidden>
+    <button id="go" class="main">Close and add them</button>
+    <button id="stay">Cancel</button>
+  </div>
+</div>
 <p id="who" hidden><label>Pet on this key: <select id="pet"></select></label></p>
 <p id="music" hidden><label><input id="dance" type="checkbox">Pets dance when Spotify plays</label></p>
 <p id="now">Moving to another computer? Take your pet with you.</p>
@@ -42,8 +50,22 @@
   let key = '';
   let text = '';
 
+  // The 3x3 pet needs nine keys. From the middle one, the rest can be added in one go.
+  function offerRest({ missing, reason }) {
+    $('room').textContent = reason || `This key is the middle of the pet. The 8 keys touching it, corners included, need to be empty or already Deck Pet (3x3).`;
+    $('fill').textContent = `Add the other ${missing === 1 ? 'key' : `${missing} keys`}`;
+    $('fill').hidden = !missing;
+    $('sure').hidden = true;
+  }
+  $('fill').onclick = () => { say(''); $('room').textContent = 'Control Deck will close for about 10 seconds, then open again with the pet in place.'; $('fill').hidden = true; $('sure').hidden = false; };
+  $('stay').onclick = () => send({ type: 'status', key });
+  $('go').onclick = () => { $('sure').hidden = true; say('Checking the keys around it...'); send({ type: 'fill', key }); };
+
   const replies = {
-    status: ({ pets, saved, lives, choices, dance }) => {
+    filling: () => say('Adding them now. Control Deck will be right back.'),
+    status: ({ pets, saved, lives, choices, dance, fill }) => {
+      $('rest').hidden = !fill;
+      if (fill) offerRest(fill);
       $('dance').checked = dance;
       $('music').hidden = false;
       $('now').textContent = `${about(pets)}.`;
@@ -65,7 +87,7 @@
       send({ type: 'status', key });
       say(`Welcome home! A copy from before was saved to ${kept}`);
     },
-    failed: ({ reason }) => { ask(false); say(reason, true); },
+    failed: ({ reason }) => { ask(false); say(reason, true); $('rest').hidden = true; },
   };
 
   $('pet').onchange = () => { say(''); send({ type: 'choose', key, pet: $('pet').value }); };
