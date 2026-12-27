@@ -14,11 +14,13 @@ A pixel cat named Simba who lives on nine keys of your **fifine AmpliGame D6**. 
 
 ## Install
 
-1. Download this project: **Code > Download ZIP**, then unzip it.
+1. **[Download Deck Pet](https://github.com/soalverse/deck-pet/releases/latest/download/deck-pet.zip)**, then right-click the ZIP and choose **Extract All**.
 2. Press `Win + R`, paste `%APPDATA%\HotSpot\StreamDock\plugins` and press Enter.
 3. Copy the `com.soalverse.deckpet.sdPlugin` folder into the folder that opens.
 4. Fully quit fifine Control Deck from its icon near the clock, then open it again.
 5. Drag **Deck Pet** onto a 3x3 block of keys. Each key works out its own job from where it sits.
+
+**Updating:** quit Control Deck, copy the new folder over the old one, and open it again. Simba keeps his level.
 
 Your existing layout stays as it is. Short on space? Put Deck Pet on a single key for a mini Simba. Each press gives him whatever he needs most.
 
