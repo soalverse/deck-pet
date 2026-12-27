@@ -1,6 +1,6 @@
 # Deck Pet
 
-Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the dog, Charlie the bunny and Fred the turtle. Feed them, wash them, play a catching game with them, and level each one up over a year.
+Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the dog, Charlie the bunny and Fred the turtle. Feed them, wash them, play a catching game with them, dance along to Spotify, and level each one up over a year.
 
 ![The buttons for Simba, Cleo, Charlie and Fred, then the stats screen, the catching game, roam mode and a berry frenzy](docs/preview.png)
 
@@ -38,6 +38,19 @@ Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the do
 | **Fred** the turtle | A strawberry | BLUB |
 
 Every pet has its own level, needs and best score. You can keep just one, swap between them, or put all four on keys of their own and level them together. Pets that aren't on the keys in front of you are paused, so they don't get hungry. A pet that's asleep keeps resting while it's away. If the same pet is on the 3x3 keys and on its own key, it's still one pet with one level.
+
+## Dancing
+
+![Simba, Cleo, Charlie and Fred dancing in purple headphones, with music notes floating up](docs/dancing.gif)
+
+Play something in **Spotify for Windows** and your pets put on headphones and dance, at the speed of the song. They stop when the music does. The big Simba in the picture is level 10, so he has everything unlocked.
+
+- A sleeping pet sleeps through it. Press **Nap** to wake it.
+- A sad pet still sways, but keeps its sad face until you look after it.
+- Older versions of Spotify don't share the speed of a song, so every song gets the same speed there.
+- To switch it off, click any Deck Pet key in Control Deck and untick **Pets dance when Spotify plays**.
+
+There's nothing to sign in to. While a pet is on the keys in front of you, a small background program checks whether Spotify is playing. It uses about 70 MB of memory, and doesn't run when dancing is switched off.
 
 ## The 3x3 keys
 
@@ -105,3 +118,5 @@ npm run build
 ## License
 
 [MIT](LICENSE). The built plugin includes [ws](https://github.com/websockets/ws), also MIT.
+
+This is a fan project, not made or endorsed by Spotify. Spotify is a trademark of Spotify AB.

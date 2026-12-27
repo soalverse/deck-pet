@@ -11,12 +11,14 @@
   button:hover { background: #484848; }
   button:focus-visible, select:focus-visible { outline: 2px solid #ffd35c; }
   button.main { color: #241a05; background: #ffd35c; border-color: #ffd35c; }
+  input[type=checkbox] { margin: 0 6px 0 0; vertical-align: -2px; accent-color: #ffd35c; }
   #message { min-height: 1.4em; overflow-wrap: anywhere; }
   .bad { color: #ff9c9c; }
 </style>
 </head>
 <body>
 <p id="who" hidden><label>Pet on this key: <select id="pet"></select></label></p>
+<p id="music" hidden><label><input id="dance" type="checkbox">Pets dance when Spotify plays</label></p>
 <p id="now">Moving to another computer? Take your pet with you.</p>
 <div id="actions">
   <select id="which" aria-label="Which pets to export" hidden></select>
@@ -33,7 +35,7 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const say = (text, bad) => { $('message').textContent = text; $('message').className = bad ? 'bad' : ''; };
-  const ask = (show) => { $('confirm').hidden = !show; $('actions').hidden = $('now').hidden = $('message').hidden = show; if (show || $('pet').options.length) $('who').hidden = show; };
+  const ask = (show) => { $('confirm').hidden = !show; $('actions').hidden = $('now').hidden = $('message').hidden = $('music').hidden = show; if (show || $('pet').options.length) $('who').hidden = show; };
   const about = (pets) => pets.map((pet) => `${pet.name}: level ${pet.level}, ${pet.xp} XP, best game score ${pet.best}`).join('. ');
   const brief = (pets) => pets.map((pet) => `${pet.name} (level ${pet.level}, ${pet.xp} XP)`).join(' and ');
   let send = () => {};
@@ -41,7 +43,9 @@
   let text = '';
 
   const replies = {
-    status: ({ pets, saved, lives, choices }) => {
+    status: ({ pets, saved, lives, choices, dance }) => {
+      $('dance').checked = dance;
+      $('music').hidden = false;
       $('now').textContent = `${about(pets)}.`;
       const was = $('which').value;
       $('which').replaceChildren(new Option('All pets', ''), ...saved.map(({ id, name }) => new Option(`Just ${name}`, id, false, id === was)));
@@ -65,6 +69,7 @@
   };
 
   $('pet').onchange = () => { say(''); send({ type: 'choose', key, pet: $('pet').value }); };
+  $('dance').onchange = () => { say(''); send({ type: 'dance', key, on: $('dance').checked }); };
   $('export').onclick = () => { say('Saving...'); send({ type: 'export', pet: $('which').value }); };
   $('import').onclick = () => { say(''); $('file').value = ''; $('file').click(); };
   $('no').onclick = () => { ask(false); say('Nothing was changed.'); };

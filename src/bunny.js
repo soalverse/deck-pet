@@ -40,7 +40,7 @@ function sitting(p, pose) {
     p.detail(any(seg(x - 1.4, 43.4 - up, x - 1.4, 45.4 - up, 0.35), seg(x + 1.4, 43.4 - up, x + 1.4, 45.4 - up, 0.35)), FUR.shade);
   }
   p.part(mirror(any(seg(18, 32.4, 21.6, 36.2, 2.1), ell(21.8, 36.6, 2.1, 1.9))), FUR.base); // paws held together
-  head(p, pose);
+  head(p, pose, pose.head);
 }
 
 function sleeping(p, pose) {

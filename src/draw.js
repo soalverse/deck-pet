@@ -2,6 +2,7 @@ const { Canvas } = require('./canvas');
 const { drawPet, drawPeek } = require('./draw-pet');
 const { nameOf } = require('./pets');
 const { roamAt } = require('./roam');
+const { danceMove } = require('./dance');
 const { levelInfo, xpToday, fullDay, DAILY_XP } = require('./pet');
 
 const TILE = 48;
@@ -63,6 +64,7 @@ function poseFor(state, frame) {
   const pose = { eyes: frame % 24 === 7 ? 'shut' : 'open', mouth: 'smile', squash: frame % 8 < 4 ? 0 : 1, tail: [0, 1, 2, 1][Math.floor(frame / 3) % 4], dirty };
   if (mood === 'sad') Object.assign(pose, { eyes: 'sad', mouth: 'frown', ears: 'flat', tail: 0 });
   if (mood === 'asleep') pose.sleeping = true;
+  else if (state.dance !== undefined) Object.assign(pose, danceMove(state.dance, mood === 'sad'));
   const reactions = {
     feed: { eyes: 'happy', mouth: flip ? 'open' : 'smile' }, treat: { eyes: 'happy', mouth: flip ? 'open' : 'smile' },
     pet: { eyes: 'happy', mouth: 'smile', squash: 1 },
@@ -93,13 +95,24 @@ function drawPerks(c, x, y, k, s, state, frame) {
 }
 // The level 10 friend: a little one who does the same as the pet, half a beat later.
 function drawFriend(c, x, y, k, cell, state, frame) {
-  const pose = poseFor({ ...state, dirty: false }, frame + 5);
-  const hop = frame % 16 < 2 && !pose.sleeping ? cell : 0;
+  const pose = poseFor({ ...state, dirty: false, ...(state.dance !== undefined && { dance: state.dance + 1 }) }, frame + 5);
+  const hop = pose.headphones ? (pose.up || 0) * cell : frame % 16 < 2 && !pose.sleeping ? cell : 0;
   drawPet(state.id, c, x, y - hop, k, cell, pose);
 }
 function drawConfetti(c, frame) {
   const size = c.w > TILE ? 4 : 2;
   for (let i = 0; i < 12 * (size - 1); i++) c.rect((i * 37 + (frame % 2) * 2) % c.w, (i * 53 + frame * (2 + (i % 3)) * size) % c.h, size, i % 2 ? size : size + 1, CONFETTI[i % 6]);
+}
+
+// Music notes drift up on both sides, a new one every beat.
+const NOTES = [['.xx.', '.x.x', '.x..', 'xx..', 'xx..'], ['.xxxx', '.x..x', '.x..x', 'xx.xx', 'xx.xx']];
+function drawNotes(c, at, s, beat) {
+  for (let i = 0; i < 3; i++) {
+    const n = Math.floor(beat) - i;
+    const age = beat - n; // 0 to 3 beats old
+    if (n < 0 || age > 2.6) continue;
+    c.art(NOTES[n % 2], ...at((n % 2 ? 41 : 1) + Math.sin(age * 3), 17 - age * 6.4), { x: CONFETTI[(n * 5) % 6] }, s);
+  }
 }
 
 // Hearts, food, bubbles and Zs. Positions use the same 48x48 grid as Simba; s is the art size.
@@ -109,6 +122,7 @@ function drawExtras(c, x, y, k, s, state, frame) {
   const art = (rows, u, v) => c.art(rows, ...at(u, v), PAL, s);
   const zed = (u, v, size) => c.art(['www', '..w', '.w.', 'w..', 'www'], ...at(u, v), PAL, size);
   if (state.mood === 'asleep') { zed(22, 14 - (up > 1 ? 1 : 0), s); if (up > 0) zed(27, 7 - (up > 1 ? 1 : 0), s); if (up > 1) zed(33, 1, s); }
+  if (state.dance !== undefined && state.mood !== 'asleep' && !state.reaction) drawNotes(c, at, s, state.dance);
   switch (state.reaction) {
     case 'pet': case 'hello': art(HEART, 41, 10 - up * 2); if (up > 1) art(HEART, 2, 12 - up * 2); break;
     case 'feed': case 'treat': art(ICONS[state.reaction].art.slice(up * 2), 18, 28 + up * 1.5); break;
@@ -129,8 +143,9 @@ function drawStats(c, pet) {
 function drawTile(role, state, frame) {
   if (role === 'pal') {
     const c = new Canvas(TILE, TILE);
-    const hop = state.reaction === 'hello' && frame % 2 ? 2 : 0;
-    drawPet(state.id, c, 0, 1 - hop, 1, 1, poseFor(state, frame));
+    const pose = poseFor(state, frame);
+    const hop = pose.up || (state.reaction === 'hello' && frame % 2 ? 2 : 0);
+    drawPet(state.id, c, 0, 1 - hop, 1, 1, pose);
     if (state.level >= PERKS.glow) c.glow(frame % 8 < 4 ? '#ffd76a' : '#fff0b0', 1);
     if (state.level >= PERKS.friend) drawFriend(c, state.mood === 'asleep' ? 27 : 0, 27, 0.44, 1, state, frame);
     drawExtras(c, 0, 1 - hop, 1, 1, state, frame);
@@ -182,10 +197,10 @@ function drawScene(state, frame, step = 0) {
   }
   const small = at.k < 2;
   const cell = small ? 1 : 2;
-  const hop = at.moving && step % 2 ? 3 : 0;
+  const hop = at.moving ? (step % 2) * 3 : at.view === 'sit' ? Math.round((pose.up || 0) * at.k) : 0;
   const [x, y] = [Math.round(at.x), Math.round(at.y) - hop];
   if (at.moving) {
-    Object.assign(pose, { step: 1 + (step % 2), squash: 0 });
+    Object.assign(pose, { step: 1 + (step % 2), squash: 0, lean: 0, head: undefined });
     if (state.level >= PERKS.pawPrints) for (let i = 3; i <= 12; i += 3) { // fading trail
       const was = roamAt(Math.max(0, step - i));
       if (was.moving) c.art(PAW, Math.round(was.x + 21 * was.k) + (i % 2) * 8, Math.round(was.y + 42 * was.k), { p: i < 6 ? '#ffc9c0' : i < 10 ? '#c98a90' : '#7d5668' }, 2);

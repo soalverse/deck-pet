@@ -13,7 +13,7 @@ function openSave(data) {
   if (isPet(data)) return { current: 'cat', pets: { cat: data } };
   const pets = data && data.pets;
   if (!pets || typeof pets !== 'object' || !Object.keys(pets).length || !Object.values(pets).every(isPet) || !isPet(pets[data.current])) return null;
-  return { current: data.current, pets, ...(Array.isArray(data.out) && { out: data.out }) };
+  return { current: data.current, pets, ...(Array.isArray(data.out) && { out: data.out }), ...(data.dance === false && { dance: false }) };
 }
 
 const isKnown = (id) => PETS.some((pet) => pet.id === id);

@@ -9,6 +9,7 @@ const { assignSlots } = require('./layout');
 const { loadSave, writeSave, keepCopy } = require('./save');
 const { fromFile, describe, exportPets } = require('./transfer');
 const { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require('./pets');
+const { music, listen } = require('./music');
 
 const SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), '.deckpet.json');
 const SWITCH_ACTION = 'com.soalverse.deckpet.switch';
@@ -23,9 +24,11 @@ const CATNIP_REST_MS = 5 * 60000;
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 const ws = new WebSocket(`ws://127.0.0.1:${arg('-port')}`);
 
-let { current, pets } = moveIn(loadSave(SAVE_FILE), Date.now());
+const saved = loadSave(SAVE_FILE);
+let { current, pets } = moveIn(saved, Date.now());
+let mayDance = saved?.dance !== false; // can be switched off in the options
 let pet = pets[current];
-const home = () => ({ current, pets: { ...pets, [current]: pet }, out: out() });
+const home = () => ({ current, pets: { ...pets, [current]: pet }, out: out(), ...(!mayDance && { dance: false }) });
 const save = () => writeSave(SAVE_FILE, home());
 
 const tiles = new Map(); // context -> { column, row }
@@ -46,6 +49,8 @@ let zoomStart = 0; // when the catnip kicked in, or 0
 let gameOverAt = 0;
 let lastTick = Date.now();
 let ticks = 0;
+let beat = 0; // how far into the dance the pets are
+const dancing = () => mayDance && music.playing;
 
 // The pets on show. The same pet can be on the 3x3 keys and on its own key; it's still one pet.
 const out = () => [...new Set([...(tiles.size ? [current] : []), ...singles.values()])];
@@ -63,6 +68,7 @@ function rearrange(change) {
   for (const id of left) { setPet(id, advance(getPet(id), now)); minis.delete(id); }
   for (const id of arrived) setPet(id, wake(getPet(id), now));
   if (left.length || arrived.length) save();
+  listen(mayDance && after.length > 0);
 }
 
 function mini(id) {
@@ -186,12 +192,13 @@ function press(context) {
 }
 
 // Export and Import, from the options in Control Deck.
-async function answerPanel({ type, text, key, pet: chosen } = {}) {
+async function answerPanel({ type, text, key, pet: chosen, on } = {}) {
   const now = Date.now();
+  if (type === 'dance' && typeof on === 'boolean') { mayDance = on; save(); listen(on && out().length > 0, true); }
   if (type === 'choose' && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
-  if (type === 'status' || type === 'choose') {
+  if (type === 'status' || type === 'choose' || type === 'dance') {
     const lives = singles.get(key);
-    return { type: 'status', pets: describe(home(), lives && [lives]), saved: describe(home()), ...(lives && { lives, choices: PETS }) };
+    return { type: 'status', pets: describe(home(), lives && [lives]), saved: describe(home()), dance: mayDance, ...(lives && { lives, choices: PETS }) };
   }
   if (type === 'export') {
     if (chosen && !Object.hasOwn(home().pets, chosen)) return { type: 'failed', reason: "That pet hasn't been out yet, so there's nothing to export." };
@@ -221,18 +228,20 @@ function tick() {
     if (game.over && !wasOver) { gameOverAt = now; pet = finishGame(pet, game.score); save(); }
     if (now - lastTouch >= IDLE_AFTER_MS) endGame();
   }
+  beat = dancing() ? beat + Math.min(300, now - lastTick) * music.tempo / 60000 : 0;
   lastTick = now;
   if (zoomStart && now - zoomStart >= ZOOM_STEPS * TICK_MS) { zoomStart = 0; lastTouch = now; react('hello'); }
-  if (ticks % 2 && !game && !zoomStart && !roamStart) return;
+  if (ticks % 2 && !game && !zoomStart && !roamStart && !dancing()) return;
   if (ticks % 2 === 0) frame++;
   draw();
 }
 
 // Left alone, a pet nods off at night or when it's worn out, and gets up again when it's rested.
+// Music keeps it up past its bedtime, but doesn't wake it.
 function settle(pet, touched, now) {
   if (now - touched < IDLE_AFTER_MS) return pet;
   const night = isNight(new Date(now));
-  if (!pet.asleep && (night || pet.energy < 15)) return { ...advance(pet, now), asleep: true };
+  if (!pet.asleep && ((night && !dancing()) || pet.energy < 15)) return { ...advance(pet, now), asleep: true };
   if (pet.asleep && !night && pet.energy > 95) return { ...advance(pet, now), asleep: false };
   return pet;
 }
@@ -244,7 +253,7 @@ function drawSingle(id, now) {
   if (doing.reaction && frame >= doing.ends) doing.reaction = null;
   const { level } = levelInfo(pet.xp);
   if (level > doing.level) Object.assign(doing, { level, reaction: 'levelup', ends: frame + PARTY_FRAMES });
-  return drawTile('pal', { id, pet, mood: mood(pet), reaction: doing.reaction, dirty: pet.clean < 35, level }, frame);
+  return drawTile('pal', { id, pet, mood: mood(pet), reaction: doing.reaction, dirty: pet.clean < 35, level, ...(dancing() && { dance: beat }) }, frame);
 }
 
 function draw() {
@@ -258,7 +267,7 @@ function draw() {
     reaction = 'levelup';
     reactionEnds = frame + PARTY_FRAMES;
   }
-  const state = { id: current, pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, roaming: Boolean(roamStart), want: reaction === 'talk' ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 60000)) };
+  const state = { id: current, pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, ...(dancing() && { dance: beat }), roaming: Boolean(roamStart), want: reaction === 'talk' ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 60000)) };
   const bigScene = slots.size > 1 && (roamStart || reaction === 'levelup');
   const zooming = zoomStart && slots.size > 1;
   const scene = game ? drawGame(game, pet.best || 0, frame, current)
@@ -270,7 +279,7 @@ function draw() {
     ws.send(JSON.stringify({ event: 'setImage', context, payload: { target: 0, image } }));
   };
   for (const context of switches) show(context, drawSwitch(nextPet(current)));
-  if (ticks % 2 === 0) for (const [context, id] of singles) show(context, drawSingle(id, now));
+  if (ticks % 2 === 0 || dancing()) for (const [context, id] of singles) show(context, drawSingle(id, now));
   for (const [context, slot] of slots) {
     let canvas;
     if (game && slot > 5) canvas = controls()[slot - 6] ? drawControl(controls()[slot - 6]) : new Canvas(TILE, TILE);

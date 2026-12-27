@@ -32,7 +32,7 @@ function sitting(p, pose) {
   p.part(mirror(any(seg(15.6, 31.4, 12, 36.6, 2.3), ell(11.6, 37.4, 2.4, 2.2))), SKIN.base);
   p.detail(mirror(ell(13.4, 34, 0.9, 0.9)), SKIN.spot);
   const tuck = pose.ears === 'flat' ? 3.5 : 0;
-  head(p, pose, tuck ? { x: 24, y: 19 + tuck, turn: 0 } : undefined);
+  head(p, pose, tuck ? { x: 24, y: 19 + tuck, turn: 0 } : pose.head);
 }
 
 // Rocking on his shell, belly up.

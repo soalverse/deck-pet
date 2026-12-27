@@ -52,7 +52,7 @@ function sitting(p, pose) {
   };
   leg(20, lift === 1 ? 2 : 0); leg(28, lift === 2 ? 2 : 0);
   p.detail(any(ell(24, 31.5, 5.5, 4.5), tri([19.5, 34], [28.5, 34], [24, 39.5]), mirror(tri([19, 32], [22, 34], [20.4, 37.4]))), FUR.cream, true);
-  head(p, pose);
+  head(p, pose, pose.head);
 }
 
 // Flopped on his back, chin up, one arm stretched past his head.

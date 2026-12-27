@@ -48,7 +48,7 @@ function sitting(p, pose) {
   leg(p, 28, pose.step === 2 ? 2 : 0);
   // The white V on her chest.
   p.detail(mirror(any(seg(16.6, 31, 24, 36.4, 1.9), tri([20, 33], [24, 33], [24, 39]))), FUR.white, true);
-  head(p, pose);
+  head(p, pose, pose.head);
 }
 
 // Belly up on the sofa, paws in the air.

@@ -4152,7 +4152,7 @@ var require_simba = __commonJS({
       leg(20, lift === 1 ? 2 : 0);
       leg(28, lift === 2 ? 2 : 0);
       p.detail(any(ell(24, 31.5, 5.5, 4.5), tri([19.5, 34], [28.5, 34], [24, 39.5]), mirror(tri([19, 32], [22, 34], [20.4, 37.4]))), FUR.cream, true);
-      head(p, pose);
+      head(p, pose, pose.head);
     }
     function sleeping(p, pose) {
       p.part(any(seg(41, 40, 45, 43, 1.8), seg(45, 43, 38, 45, 1.8)), FUR.base);
@@ -4217,7 +4217,7 @@ var require_cleo = __commonJS({
       leg(p, 20, pose.step === 1 ? 2 : 0);
       leg(p, 28, pose.step === 2 ? 2 : 0);
       p.detail(mirror(any(seg(16.6, 31, 24, 36.4, 1.9), tri([20, 33], [24, 33], [24, 39]))), FUR.white, true);
-      head(p, pose);
+      head(p, pose, pose.head);
     }
     function sleeping(p, pose) {
       p.part(any(seg(41, 38, 45, 42, 1.9), seg(45, 42, 39, 45, 1.8)), FUR.base);
@@ -4276,7 +4276,7 @@ var require_bunny = __commonJS({
         p.detail(any(seg(x - 1.4, 43.4 - up, x - 1.4, 45.4 - up, 0.35), seg(x + 1.4, 43.4 - up, x + 1.4, 45.4 - up, 0.35)), FUR.shade);
       }
       p.part(mirror(any(seg(18, 32.4, 21.6, 36.2, 2.1), ell(21.8, 36.6, 2.1, 1.9))), FUR.base);
-      head(p, pose);
+      head(p, pose, pose.head);
     }
     function sleeping(p, pose) {
       p.part(ell(44, 38, 3.4, 3.4), FUR.white);
@@ -4329,7 +4329,7 @@ var require_turtle = __commonJS({
       p.part(mirror(any(seg(15.6, 31.4, 12, 36.6, 2.3), ell(11.6, 37.4, 2.4, 2.2))), SKIN.base);
       p.detail(mirror(ell(13.4, 34, 0.9, 0.9)), SKIN.spot);
       const tuck = pose.ears === "flat" ? 3.5 : 0;
-      head(p, pose, tuck ? { x: 24, y: 19 + tuck, turn: 0 } : void 0);
+      head(p, pose, tuck ? { x: 24, y: 19 + tuck, turn: 0 } : pose.head);
     }
     function sleeping(p, pose) {
       p.part(any(seg(43, 33, 46, 31.6, 1.2)), SKIN.base);
@@ -4351,14 +4351,21 @@ var require_turtle = __commonJS({
 // src/draw-pet.js
 var require_draw_pet = __commonJS({
   "src/draw-pet.js"(exports2, module2) {
-    var { ell, any, painter } = require_shapes();
+    var { ell, any, mirror, painter, placed } = require_shapes();
     var LOOKS = { cat: require_simba(), dog: require_cleo(), bunny: require_bunny(), turtle: require_turtle() };
+    function headphones(p, place) {
+      const { part, detail } = placed(p, place);
+      part((u, v) => v < 19 && ell(24, 20, 14.6, 13.6)(u, v) && !ell(24, 20, 12.6, 11.4)(u, v), "#f2f0fa");
+      part(mirror(ell(10.6, 20.4, 3, 4.4)), "#a77bff");
+      detail(mirror(ell(10, 19.2, 1.1, 1.8)), "#d3bcff");
+    }
     function drawPet(id, c, x, y, k, cell, pose) {
       const look = LOOKS[id];
       const stretch = 1 - (pose.squash || 0) * 0.035;
-      const p = painter(c, x, y, k, cell, look.outline, (u, v) => [u, 46 + (v - 46) / stretch]);
+      const p = painter(c, x, y, k, cell, look.outline, (u, v) => [u - (pose.lean || 0) * (46 - v) / 32, 46 + (v - 46) / stretch]);
       if (pose.sleeping) look.sleeping(p, pose);
       else look.sitting(p, pose);
+      if (pose.headphones && !pose.sleeping) headphones(p, pose.head);
       if (pose.dirty) p.detail(any(ell(15, 40, 1.4, 0.9), ell(31, 35, 1.3, 0.8), ell(29, 13, 1.2, 0.8), ell(27, 42, 1.2, 0.8)), "#6b4a35", true);
     }
     function drawPeek(id, c, side, out2, pose) {
@@ -4377,15 +4384,15 @@ var require_pets = __commonJS({
   "src/pets.js"(exports2, module2) {
     var { newPet, advance: advance2, restUntil } = require_pet();
     var PETS2 = [{ id: "cat", name: "Simba" }, { id: "dog", name: "Cleo" }, { id: "bunny", name: "Charlie" }, { id: "turtle", name: "Fred" }];
-    var isPet = (saved) => {
-      const { food, updated, xp = 0 } = saved || {};
+    var isPet = (saved2) => {
+      const { food, updated, xp = 0 } = saved2 || {};
       return [food, updated, xp].every(Number.isFinite);
     };
     function openSave(data) {
       if (isPet(data)) return { current: "cat", pets: { cat: data } };
       const pets2 = data && data.pets;
       if (!pets2 || typeof pets2 !== "object" || !Object.keys(pets2).length || !Object.values(pets2).every(isPet) || !isPet(pets2[data.current])) return null;
-      return { current: data.current, pets: pets2, ...Array.isArray(data.out) && { out: data.out } };
+      return { current: data.current, pets: pets2, ...Array.isArray(data.out) && { out: data.out }, ...data.dance === false && { dance: false } };
     }
     var isKnown2 = (id) => PETS2.some((pet2) => pet2.id === id);
     var onShow = ({ current: current2, out: out2 = [current2] }) => out2.filter(isKnown2);
@@ -4478,6 +4485,31 @@ var require_roam = __commonJS({
   }
 });
 
+// src/dance.js
+var require_dance = __commonJS({
+  "src/dance.js"(exports2, module2) {
+    var ROUND = 16;
+    function danceMove(beat2, sad) {
+      const side = Math.sin(beat2 * Math.PI);
+      const dip = Math.abs(Math.cos(beat2 * Math.PI));
+      const at = beat2 % ROUND;
+      if (sad) return { headphones: true, lean: side * 1.6, squash: dip * 0.6 };
+      const move2 = { headphones: true, eyes: "happy", mouth: "smile", tail: Math.round(side + 1) };
+      if (at < 8) return { ...move2, lean: side * 3.4, squash: dip * 1.6, step: Math.abs(side) < 0.5 ? 0 : side > 0 ? 1 : 2, head: { x: 24, y: 19, turn: side * 0.1 } };
+      if (at < 12) return { ...move2, mouth: "open", up: Math.round((1 - dip) * 3), squash: dip > 0.8 ? 1.8 : 0, tail: Math.floor(beat2 * 2) % 2 * 2 };
+      return { ...move2, head: { x: 24 + side * 1.4, y: 19 + dip * 0.8, turn: side * 0.24 }, squash: dip * 0.8 };
+    }
+    function danceTempo(bpm) {
+      let tempo = Number(bpm);
+      if (!Number.isFinite(tempo) || tempo < 30 || tempo > 400) return 100;
+      while (tempo > 140) tempo /= 2;
+      while (tempo < 70) tempo *= 2;
+      return tempo;
+    }
+    module2.exports = { danceMove, danceTempo };
+  }
+});
+
 // src/draw.js
 var require_draw = __commonJS({
   "src/draw.js"(exports2, module2) {
@@ -4485,6 +4517,7 @@ var require_draw = __commonJS({
     var { drawPet, drawPeek } = require_draw_pet();
     var { nameOf } = require_pets();
     var { roamAt } = require_roam();
+    var { danceMove } = require_dance();
     var { levelInfo: levelInfo2, xpToday, fullDay, DAILY_XP } = require_pet();
     var TILE2 = 48;
     var GAP = 8;
@@ -4574,6 +4607,7 @@ var require_draw = __commonJS({
       const pose = { eyes: frame2 % 24 === 7 ? "shut" : "open", mouth: "smile", squash: frame2 % 8 < 4 ? 0 : 1, tail: [0, 1, 2, 1][Math.floor(frame2 / 3) % 4], dirty };
       if (mood2 === "sad") Object.assign(pose, { eyes: "sad", mouth: "frown", ears: "flat", tail: 0 });
       if (mood2 === "asleep") pose.sleeping = true;
+      else if (state.dance !== void 0) Object.assign(pose, danceMove(state.dance, mood2 === "sad"));
       const reactions = {
         feed: { eyes: "happy", mouth: flip ? "open" : "smile" },
         treat: { eyes: "happy", mouth: flip ? "open" : "smile" },
@@ -4607,13 +4641,22 @@ var require_draw = __commonJS({
       }
     }
     function drawFriend(c, x, y, k, cell, state, frame2) {
-      const pose = poseFor({ ...state, dirty: false }, frame2 + 5);
-      const hop = frame2 % 16 < 2 && !pose.sleeping ? cell : 0;
+      const pose = poseFor({ ...state, dirty: false, ...state.dance !== void 0 && { dance: state.dance + 1 } }, frame2 + 5);
+      const hop = pose.headphones ? (pose.up || 0) * cell : frame2 % 16 < 2 && !pose.sleeping ? cell : 0;
       drawPet(state.id, c, x, y - hop, k, cell, pose);
     }
     function drawConfetti(c, frame2) {
       const size = c.w > TILE2 ? 4 : 2;
       for (let i = 0; i < 12 * (size - 1); i++) c.rect((i * 37 + frame2 % 2 * 2) % c.w, (i * 53 + frame2 * (2 + i % 3) * size) % c.h, size, i % 2 ? size : size + 1, CONFETTI[i % 6]);
+    }
+    var NOTES = [[".xx.", ".x.x", ".x..", "xx..", "xx.."], [".xxxx", ".x..x", ".x..x", "xx.xx", "xx.xx"]];
+    function drawNotes(c, at, s, beat2) {
+      for (let i = 0; i < 3; i++) {
+        const n = Math.floor(beat2) - i;
+        const age = beat2 - n;
+        if (n < 0 || age > 2.6) continue;
+        c.art(NOTES[n % 2], ...at((n % 2 ? 41 : 1) + Math.sin(age * 3), 17 - age * 6.4), { x: CONFETTI[n * 5 % 6] }, s);
+      }
     }
     function drawExtras(c, x, y, k, s, state, frame2) {
       const up = frame2 % 4;
@@ -4625,6 +4668,7 @@ var require_draw = __commonJS({
         if (up > 0) zed(27, 7 - (up > 1 ? 1 : 0), s);
         if (up > 1) zed(33, 1, s);
       }
+      if (state.dance !== void 0 && state.mood !== "asleep" && !state.reaction) drawNotes(c, at, s, state.dance);
       switch (state.reaction) {
         case "pet":
         case "hello":
@@ -4652,8 +4696,9 @@ var require_draw = __commonJS({
     function drawTile2(role, state, frame2) {
       if (role === "pal") {
         const c2 = new Canvas2(TILE2, TILE2);
-        const hop = state.reaction === "hello" && frame2 % 2 ? 2 : 0;
-        drawPet(state.id, c2, 0, 1 - hop, 1, 1, poseFor(state, frame2));
+        const pose = poseFor(state, frame2);
+        const hop = pose.up || (state.reaction === "hello" && frame2 % 2 ? 2 : 0);
+        drawPet(state.id, c2, 0, 1 - hop, 1, 1, pose);
         if (state.level >= PERKS.glow) c2.glow(frame2 % 8 < 4 ? "#ffd76a" : "#fff0b0", 1);
         if (state.level >= PERKS.friend) drawFriend(c2, state.mood === "asleep" ? 27 : 0, 27, 0.44, 1, state, frame2);
         drawExtras(c2, 0, 1 - hop, 1, 1, state, frame2);
@@ -4707,10 +4752,10 @@ var require_draw = __commonJS({
       }
       const small = at.k < 2;
       const cell = small ? 1 : 2;
-      const hop = at.moving && step2 % 2 ? 3 : 0;
+      const hop = at.moving ? step2 % 2 * 3 : at.view === "sit" ? Math.round((pose.up || 0) * at.k) : 0;
       const [x, y] = [Math.round(at.x), Math.round(at.y) - hop];
       if (at.moving) {
-        Object.assign(pose, { step: 1 + step2 % 2, squash: 0 });
+        Object.assign(pose, { step: 1 + step2 % 2, squash: 0, lean: 0, head: void 0 });
         if (state.level >= PERKS.pawPrints) for (let i = 3; i <= 12; i += 3) {
           const was = roamAt(Math.max(0, step2 - i));
           if (was.moving) c.art(PAW, Math.round(was.x + 21 * was.k) + i % 2 * 8, Math.round(was.y + 42 * was.k), { p: i < 6 ? "#ffc9c0" : i < 10 ? "#c98a90" : "#7d5668" }, 2);
@@ -4959,8 +5004,8 @@ var require_save = __commonJS({
       }
     }
     function loadSave2(file) {
-      const saved = read(file);
-      if (saved) return saved;
+      const saved2 = read(file);
+      if (saved2) return saved2;
       try {
         if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.damaged`);
       } catch {
@@ -5049,6 +5094,97 @@ var require_transfer = __commonJS({
   }
 });
 
+// src/music.js
+var require_music = __commonJS({
+  "src/music.js"(exports2, module2) {
+    var { spawn, execFile } = require("node:child_process");
+    var path2 = require("node:path");
+    var readline = require("node:readline");
+    var { danceTempo } = require_dance();
+    var RESTART_MS = 5e3;
+    var REST_MS = Number(process.env.DECKPET_MUSIC_REST_MS) || 6e4;
+    var music2 = { playing: false, tempo: danceTempo() };
+    var child = null;
+    var wanted = false;
+    var resting = null;
+    var song = null;
+    function spotify(...args) {
+      const [file, before] = process.env.DECKPET_CLI ? [process.execPath, [process.env.DECKPET_CLI]] : [path2.join(process.env.APPDATA || "", "Spotify", "spotify_cli.exe"), []];
+      return new Promise((resolve) => {
+        execFile(file, [...before, ...args, "--format", "json"], { windowsHide: true, timeout: 1e4 }, (error, out2) => {
+          try {
+            resolve(error ? null : JSON.parse(out2));
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+    }
+    async function learnTempo(mine) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const uri = (await spotify("now-playing"))?.currently_playing?.uri;
+      if (mine !== song) return;
+      if (/^spotify:episode:/.test(uri)) {
+        music2.playing = false;
+        return;
+      }
+      if (!/^spotify:track:[A-Za-z0-9]{10,40}$/.test(uri || "")) return;
+      const fields = (await spotify("lookup", uri, "--fields", "bpm"))?.entities?.[0]?.metadata;
+      if (mine === song && Array.isArray(fields)) music2.tempo = danceTempo(fields.find(({ field }) => field === "bpm")?.value);
+    }
+    function hear(line) {
+      let news;
+      try {
+        news = JSON.parse(line);
+      } catch {
+        return;
+      }
+      const next = news?.playing === true ? `${news.song}` : null;
+      if (next === song) return;
+      song = next;
+      music2.playing = next !== null;
+      music2.tempo = danceTempo();
+      if (next !== null) learnTempo(next);
+    }
+    function start() {
+      const [file, args] = process.env.DECKPET_MUSIC ? [process.execPath, [process.env.DECKPET_MUSIC]] : ["powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path2.join(__dirname, "music.ps1"), "-Parent", String(process.pid)]];
+      const mine = spawn(file, args, { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+      child = mine;
+      let over = false;
+      const ended = () => {
+        if (over) return;
+        over = true;
+        if (child === mine) child = null;
+        hear('{"playing":false}');
+        if (wanted) setTimeout(() => {
+          if (wanted && !child) start();
+        }, RESTART_MS);
+      };
+      mine.on("error", ended);
+      mine.on("exit", ended);
+      readline.createInterface({ input: mine.stdout }).on("line", (line) => {
+        if (child === mine) hear(line);
+      });
+    }
+    function listen2(on, now) {
+      if (on) {
+        clearTimeout(resting);
+        resting = null;
+        wanted = true;
+        if (!child) start();
+      } else if (wanted && (now || !resting)) {
+        clearTimeout(resting);
+        resting = setTimeout(() => {
+          resting = null;
+          wanted = false;
+          child?.kill();
+        }, now ? 0 : REST_MS);
+      }
+    }
+    module2.exports = { music: music2, listen: listen2 };
+  }
+});
+
 // src/index.js
 var os = require("node:os");
 var path = require("node:path");
@@ -5061,6 +5197,7 @@ var { assignSlots } = require_layout();
 var { loadSave, writeSave, keepCopy } = require_save();
 var { fromFile, describe, exportPets } = require_transfer();
 var { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require_pets();
+var { music, listen } = require_music();
 var SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), ".deckpet.json");
 var SWITCH_ACTION = "com.soalverse.deckpet.switch";
 var SINGLE_ACTION = "com.soalverse.deckpet.single";
@@ -5072,9 +5209,11 @@ var TALK_FRAMES = 14;
 var CATNIP_REST_MS = 5 * 6e4;
 var arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 var ws = new WebSocket(`ws://127.0.0.1:${arg("-port")}`);
-var { current, pets } = moveIn(loadSave(SAVE_FILE), Date.now());
+var saved = loadSave(SAVE_FILE);
+var { current, pets } = moveIn(saved, Date.now());
+var mayDance = saved?.dance !== false;
 var pet = pets[current];
-var home = () => ({ current, pets: { ...pets, [current]: pet }, out: out() });
+var home = () => ({ current, pets: { ...pets, [current]: pet }, out: out(), ...!mayDance && { dance: false } });
 var save = () => writeSave(SAVE_FILE, home());
 var tiles = /* @__PURE__ */ new Map();
 var slots = /* @__PURE__ */ new Map();
@@ -5094,6 +5233,8 @@ var zoomStart = 0;
 var gameOverAt = 0;
 var lastTick = Date.now();
 var ticks = 0;
+var beat = 0;
+var dancing = () => mayDance && music.playing;
 var out = () => [.../* @__PURE__ */ new Set([...tiles.size ? [current] : [], ...singles.values()])];
 var getPet = (id) => id === current ? pet : pets[id];
 function setPet(id, next) {
@@ -5113,6 +5254,7 @@ function rearrange(change) {
   }
   for (const id of arrived) setPet(id, wake(getPet(id), now));
   if (left.length || arrived.length) save();
+  listen(mayDance && after.length > 0);
 }
 function mini(id) {
   if (!minis.has(id)) minis.set(id, { reaction: "hello", ends: frame + REACTION_FRAMES, level: levelInfo(getPet(id).xp).level, touched: Date.now() });
@@ -5244,12 +5386,17 @@ function press(context) {
   react(result.reaction);
   save();
 }
-async function answerPanel({ type, text, key, pet: chosen } = {}) {
+async function answerPanel({ type, text, key, pet: chosen, on } = {}) {
   const now = Date.now();
+  if (type === "dance" && typeof on === "boolean") {
+    mayDance = on;
+    save();
+    listen(on && out().length > 0, true);
+  }
   if (type === "choose" && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
-  if (type === "status" || type === "choose") {
+  if (type === "status" || type === "choose" || type === "dance") {
     const lives = singles.get(key);
-    return { type: "status", pets: describe(home(), lives && [lives]), saved: describe(home()), ...lives && { lives, choices: PETS } };
+    return { type: "status", pets: describe(home(), lives && [lives]), saved: describe(home()), dance: mayDance, ...lives && { lives, choices: PETS } };
   }
   if (type === "export") {
     if (chosen && !Object.hasOwn(home().pets, chosen)) return { type: "failed", reason: "That pet hasn't been out yet, so there's nothing to export." };
@@ -5289,20 +5436,21 @@ function tick() {
     }
     if (now - lastTouch >= IDLE_AFTER_MS) endGame();
   }
+  beat = dancing() ? beat + Math.min(300, now - lastTick) * music.tempo / 6e4 : 0;
   lastTick = now;
   if (zoomStart && now - zoomStart >= ZOOM_STEPS * TICK_MS) {
     zoomStart = 0;
     lastTouch = now;
     react("hello");
   }
-  if (ticks % 2 && !game && !zoomStart && !roamStart) return;
+  if (ticks % 2 && !game && !zoomStart && !roamStart && !dancing()) return;
   if (ticks % 2 === 0) frame++;
   draw();
 }
 function settle(pet2, touched, now) {
   if (now - touched < IDLE_AFTER_MS) return pet2;
   const night = isNight(new Date(now));
-  if (!pet2.asleep && (night || pet2.energy < 15)) return { ...advance(pet2, now), asleep: true };
+  if (!pet2.asleep && (night && !dancing() || pet2.energy < 15)) return { ...advance(pet2, now), asleep: true };
   if (pet2.asleep && !night && pet2.energy > 95) return { ...advance(pet2, now), asleep: false };
   return pet2;
 }
@@ -5313,7 +5461,7 @@ function drawSingle(id, now) {
   if (doing.reaction && frame >= doing.ends) doing.reaction = null;
   const { level } = levelInfo(pet2.xp);
   if (level > doing.level) Object.assign(doing, { level, reaction: "levelup", ends: frame + PARTY_FRAMES });
-  return drawTile("pal", { id, pet: pet2, mood: mood(pet2), reaction: doing.reaction, dirty: pet2.clean < 35, level }, frame);
+  return drawTile("pal", { id, pet: pet2, mood: mood(pet2), reaction: doing.reaction, dirty: pet2.clean < 35, level, ...dancing() && { dance: beat } }, frame);
 }
 function draw() {
   const now = Date.now();
@@ -5329,7 +5477,7 @@ function draw() {
     reaction = "levelup";
     reactionEnds = frame + PARTY_FRAMES;
   }
-  const state = { id: current, pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, roaming: Boolean(roamStart), want: reaction === "talk" ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 6e4)) };
+  const state = { id: current, pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, ...dancing() && { dance: beat }, roaming: Boolean(roamStart), want: reaction === "talk" ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 6e4)) };
   const bigScene = slots.size > 1 && (roamStart || reaction === "levelup");
   const zooming = zoomStart && slots.size > 1;
   const scene = game ? drawGame(game, pet.best || 0, frame, current) : zooming ? drawZoomies(state, Math.floor((now - zoomStart) / TICK_MS)) : bigScene && drawScene(state, frame, roamStart ? Math.floor((now - roamStart) / TICK_MS) : 0);
@@ -5340,7 +5488,7 @@ function draw() {
     ws.send(JSON.stringify({ event: "setImage", context, payload: { target: 0, image } }));
   };
   for (const context of switches) show(context, drawSwitch(nextPet(current)));
-  if (ticks % 2 === 0) for (const [context, id] of singles) show(context, drawSingle(id, now));
+  if (ticks % 2 === 0 || dancing()) for (const [context, id] of singles) show(context, drawSingle(id, now));
   for (const [context, slot] of slots) {
     let canvas;
     if (game && slot > 5) canvas = controls()[slot - 6] ? drawControl(controls()[slot - 6]) : new Canvas(TILE, TILE);
