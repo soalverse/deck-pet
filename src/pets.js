@@ -38,9 +38,15 @@ function switchTo(home, id, now) {
   return { current: id, pets: { ...pets, [id]: wake(pets[id], now) } };
 }
 
+// Just one pet, to export by itself. A paused pet stays as it was, however long ago that is.
+function onlyPet(home, id, now) {
+  const pet = moveIn(home, now).pets[id];
+  return { current: id, pets: { [id]: onShow(home).includes(id) ? pet : wake(pet, now) } };
+}
+
 const nextPet = (current, list = PETS) => list[(list.findIndex(({ id }) => id === current) + 1) % list.length].id;
 // The pet for a new one-key pet: one that isn't out yet, if there is one.
 const firstFree = (taken) => (PETS.find(({ id }) => !taken.includes(id)) || PETS[0]).id;
 const nameOf = (id) => PETS.find((pet) => pet.id === id)?.name || id;
 
-module.exports = { PETS, isKnown, openSave, wake, moveIn, switchTo, nextPet, firstFree, nameOf };
+module.exports = { PETS, isKnown, openSave, wake, moveIn, onlyPet, switchTo, nextPet, firstFree, nameOf };

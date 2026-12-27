@@ -163,7 +163,7 @@ test('exported pets come back the same, and bad files are refused', () => {
   for (const bad of ['', 'hello', 'null', '[]', '{}', '{"type":"deck-pet"}', toFile(home(pet)).slice(0, 60), toFile(home({ ...pet, xp: -5 })), toFile(home({ ...pet, xp: 'lots' })), toFile({ current: 'dog', pets: { cat: pet } }), toFile({ current: 'cat', pets: { cat: pet, '../x': pet } })]) assert.equal(fromFile(bad, now), null);
 });
 
-const { moveIn, switchTo, nextPet, firstFree, openSave } = require('../src/pets');
+const { moveIn, onlyPet, switchTo, nextPet, firstFree, openSave } = require('../src/pets');
 
 test('each pet keeps its own level, and pets that are away are paused', () => {
   const hour = 3600000;
@@ -198,4 +198,13 @@ test('a new one-key pet is one that is not out yet', () => {
   assert.strictEqual(firstFree(['cat']), 'dog');
   assert.strictEqual(firstFree(['cat', 'dog', 'turtle']), 'bunny');
   assert.strictEqual(firstFree(PETS.map(({ id }) => id)), 'cat');
+});
+
+test('one pet can be exported by itself, and a paused one is not starving when it arrives', () => {
+  const now = 1e12;
+  const away = { ...newPet(now - 9e8), xp: 700 };
+  const saved = { current: 'cat', out: ['cat'], pets: { cat: { ...newPet(now), xp: 50 }, dog: away } };
+  const file = fromFile(toFile(onlyPet(saved, 'dog', now)), now);
+  assert.deepStrictEqual(Object.keys(file.pets), ['dog']);
+  assert.deepStrictEqual([file.current, file.pets.dog.xp, moveIn(file, now).pets.dog.food], ['dog', 700, 80]);
 });

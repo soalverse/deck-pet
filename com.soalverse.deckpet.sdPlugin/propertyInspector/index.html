@@ -6,7 +6,7 @@
 <style>
   body { margin: 10px 12px; font: 13px/1.45 sans-serif; color: #ddd; background: transparent; }
   p { margin: 0 0 8px; }
-  select { padding: 4px 8px; font: inherit; color: #eee; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 6px; }
+  select { margin-right: 6px; padding: 4px 8px; font: inherit; color: #eee; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 6px; }
   button { margin: 0 6px 8px 0; padding: 6px 14px; font: inherit; color: #eee; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 6px; cursor: pointer; }
   button:hover { background: #484848; }
   button:focus-visible, select:focus-visible { outline: 2px solid #ffd35c; }
@@ -19,8 +19,9 @@
 <p id="who" hidden><label>Pet on this key: <select id="pet"></select></label></p>
 <p id="now">Moving to another computer? Take your pet with you.</p>
 <div id="actions">
-  <button id="export">Export pets</button>
-  <button id="import">Import pets</button>
+  <select id="which" aria-label="Which pets to export" hidden></select>
+  <button id="export">Export</button>
+  <button id="import">Import</button>
   <input id="file" type="file" accept=".deckpet,.json" hidden>
 </div>
 <div id="confirm" hidden>
@@ -40,8 +41,11 @@
   let text = '';
 
   const replies = {
-    status: ({ pets, lives, choices }) => {
+    status: ({ pets, saved, lives, choices }) => {
       $('now').textContent = `${about(pets)}.`;
+      const was = $('which').value;
+      $('which').replaceChildren(new Option('All pets', ''), ...saved.map(({ id, name }) => new Option(`Just ${name}`, id, false, id === was)));
+      $('which').hidden = saved.length < 2;
       if (!lives) return;
       $('pet').replaceChildren(...choices.map(({ id, name }) => new Option(name, id, false, id === lives)));
       $('who').hidden = false;
@@ -61,7 +65,7 @@
   };
 
   $('pet').onchange = () => { say(''); send({ type: 'choose', key, pet: $('pet').value }); };
-  $('export').onclick = () => { say('Saving...'); send({ type: 'export' }); };
+  $('export').onclick = () => { say('Saving...'); send({ type: 'export', pet: $('which').value }); };
   $('import').onclick = () => { say(''); $('file').value = ''; $('file').click(); };
   $('no').onclick = () => { ask(false); say('Nothing was changed.'); };
   $('yes').onclick = () => send({ type: 'import', text });

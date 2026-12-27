@@ -4402,10 +4402,14 @@ var require_pets = __commonJS({
       for (const shown of onShow(home2)) pets2[shown] = advance2(pets2[shown], now);
       return { current: id, pets: { ...pets2, [id]: wake2(pets2[id], now) } };
     }
+    function onlyPet2(home2, id, now) {
+      const pet2 = moveIn2(home2, now).pets[id];
+      return { current: id, pets: { [id]: onShow(home2).includes(id) ? pet2 : wake2(pet2, now) } };
+    }
     var nextPet2 = (current2, list = PETS2) => list[(list.findIndex(({ id }) => id === current2) + 1) % list.length].id;
     var firstFree2 = (taken) => (PETS2.find(({ id }) => !taken.includes(id)) || PETS2[0]).id;
     var nameOf = (id) => PETS2.find((pet2) => pet2.id === id)?.name || id;
-    module2.exports = { PETS: PETS2, isKnown: isKnown2, openSave, wake: wake2, moveIn: moveIn2, switchTo: switchTo2, nextPet: nextPet2, firstFree: firstFree2, nameOf };
+    module2.exports = { PETS: PETS2, isKnown: isKnown2, openSave, wake: wake2, moveIn: moveIn2, onlyPet: onlyPet2, switchTo: switchTo2, nextPet: nextPet2, firstFree: firstFree2, nameOf };
   }
 });
 
@@ -5015,7 +5019,7 @@ var require_transfer = __commonJS({
         return null;
       }
     }
-    var describe2 = ({ pets: pets2 }, only = Object.keys(pets2)) => only.filter((id) => pets2[id]).map((id) => ({ name: nameOf(id), level: levelInfo2(pets2[id].xp || 0).level, xp: pets2[id].xp || 0, best: pets2[id].best || 0 }));
+    var describe2 = ({ pets: pets2 }, only = Object.keys(pets2)) => only.filter((id) => pets2[id]).map((id) => ({ id, name: nameOf(id), level: levelInfo2(pets2[id].xp || 0).level, xp: pets2[id].xp || 0, best: pets2[id].best || 0 }));
     function desktop() {
       if (process.env.DECKPET_EXPORT_DIR) return Promise.resolve(process.env.DECKPET_EXPORT_DIR);
       return new Promise((resolve) => {
@@ -5055,7 +5059,7 @@ var { newGame, step, move } = require_game();
 var { assignSlots } = require_layout();
 var { loadSave, writeSave, keepCopy } = require_save();
 var { fromFile, describe, exportPets } = require_transfer();
-var { PETS, isKnown, wake, moveIn, switchTo, nextPet, firstFree } = require_pets();
+var { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require_pets();
 var SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), ".deckpet.json");
 var SWITCH_ACTION = "com.soalverse.deckpet.switch";
 var SINGLE_ACTION = "com.soalverse.deckpet.single";
@@ -5244,11 +5248,12 @@ async function answerPanel({ type, text, key, pet: chosen } = {}) {
   if (type === "choose" && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
   if (type === "status" || type === "choose") {
     const lives = singles.get(key);
-    return { type: "status", pets: describe(home(), lives && [lives]), ...lives && { lives, choices: PETS } };
+    return { type: "status", pets: describe(home(), lives && [lives]), saved: describe(home()), ...lives && { lives, choices: PETS } };
   }
   if (type === "export") {
+    if (chosen && !Object.hasOwn(home().pets, chosen)) return { type: "failed", reason: "That pet hasn't been out yet, so there's nothing to export." };
     try {
-      return { type: "exported", file: await exportPets(moveIn(home(), now)) };
+      return { type: "exported", file: await exportPets(chosen ? onlyPet(home(), chosen, now) : moveIn(home(), now)) };
     } catch {
       return { type: "failed", reason: "The file couldn't be saved. Is the drive full?" };
     }

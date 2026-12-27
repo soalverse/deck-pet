@@ -33,7 +33,7 @@ function fromFile(text, now) {
 }
 
 const describe = ({ pets }, only = Object.keys(pets)) => only.filter((id) => pets[id])
-  .map((id) => ({ name: nameOf(id), level: levelInfo(pets[id].xp || 0).level, xp: pets[id].xp || 0, best: pets[id].best || 0 }));
+  .map((id) => ({ id, name: nameOf(id), level: levelInfo(pets[id].xp || 0).level, xp: pets[id].xp || 0, best: pets[id].best || 0 }));
 
 // Windows knows where the Desktop really is; OneDrive often moves it.
 function desktop() {

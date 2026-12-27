@@ -8,7 +8,7 @@ const { newGame, step, move } = require('./game');
 const { assignSlots } = require('./layout');
 const { loadSave, writeSave, keepCopy } = require('./save');
 const { fromFile, describe, exportPets } = require('./transfer');
-const { PETS, isKnown, wake, moveIn, switchTo, nextPet, firstFree } = require('./pets');
+const { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require('./pets');
 
 const SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), '.deckpet.json');
 const SWITCH_ACTION = 'com.soalverse.deckpet.switch';
@@ -191,10 +191,11 @@ async function answerPanel({ type, text, key, pet: chosen } = {}) {
   if (type === 'choose' && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
   if (type === 'status' || type === 'choose') {
     const lives = singles.get(key);
-    return { type: 'status', pets: describe(home(), lives && [lives]), ...(lives && { lives, choices: PETS }) };
+    return { type: 'status', pets: describe(home(), lives && [lives]), saved: describe(home()), ...(lives && { lives, choices: PETS }) };
   }
   if (type === 'export') {
-    try { return { type: 'exported', file: await exportPets(moveIn(home(), now)) }; } catch { return { type: 'failed', reason: "The file couldn't be saved. Is the drive full?" }; }
+    if (chosen && !Object.hasOwn(home().pets, chosen)) return { type: 'failed', reason: "That pet hasn't been out yet, so there's nothing to export." };
+    try { return { type: 'exported', file: await exportPets(chosen ? onlyPet(home(), chosen, now) : moveIn(home(), now)) }; } catch { return { type: 'failed', reason: "The file couldn't be saved. Is the drive full?" }; }
   }
   if (type !== 'check' && type !== 'import') return null;
   const incoming = fromFile(text, now);

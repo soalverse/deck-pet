@@ -82,11 +82,11 @@ Progress saves by itself and survives a restart. A backup copy covers a damaged 
 
 ## Moving to another computer
 
-1. On the old computer, open Control Deck and click any Deck Pet key. In the options below the keys, click **Export pets**. A file like `simba-level-3.deckpet`, or `my-deck-pets.deckpet` if you have several, appears on your Desktop.
+1. On the old computer, open Control Deck and click any Deck Pet key. In the options below the keys, choose **All pets** or just one, then click **Export**. A file like `my-deck-pets.deckpet` or `simba-level-3.deckpet` appears on your Desktop.
 2. Take that file to the new computer and [install Deck Pet](#install) there.
-3. Click any Deck Pet key in Control Deck, click **Import pets** and choose the file.
+3. Click any Deck Pet key in Control Deck, click **Import** and choose the file.
 
-You'll see who's coming in before anything is replaced, and a copy of the pets that were there is kept. An export is also a good backup.
+You'll see who's coming in before anything is replaced, and a copy of the pets that were there is kept. Pets that aren't in the file stay as they are. An export is also a good backup.
 
 ## The catching game
 
