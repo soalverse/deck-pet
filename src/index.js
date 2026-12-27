@@ -1,15 +1,18 @@
 const os = require('node:os');
 const path = require('node:path');
 const WebSocket = require('ws');
-const { newPet, advance, act, finishGame, levelInfo, wants, mostNeeded, mood, isNight } = require('./pet');
+const { advance, act, finishGame, levelInfo, wants, mostNeeded, mood, isNight } = require('./pet');
 const { Canvas } = require('./canvas');
-const { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, sceneTile } = require('./draw');
+const { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, drawSwitch, sceneTile } = require('./draw');
 const { newGame, step, move } = require('./game');
 const { assignSlots } = require('./layout');
 const { loadSave, writeSave, keepCopy } = require('./save');
-const { fromFile, describe, exportPet } = require('./transfer');
+const { fromFile, describe, exportPets } = require('./transfer');
+const { PETS, isKnown, wake, moveIn, switchTo, nextPet, firstFree } = require('./pets');
 
 const SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), '.deckpet.json');
+const SWITCH_ACTION = 'com.soalverse.deckpet.switch';
+const SINGLE_ACTION = 'com.soalverse.deckpet.single';
 const TICK_MS = 125; // the game redraws every tick, everything else every second one
 const IDLE_AFTER_MS = Number(process.env.DECKPET_IDLE_MS) || 45000;
 const REACTION_FRAMES = 8;
@@ -20,15 +23,16 @@ const CATNIP_REST_MS = 5 * 60000;
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 const ws = new WebSocket(`ws://127.0.0.1:${arg('-port')}`);
 
-function load() {
-  const saved = loadSave(SAVE_FILE);
-  return saved ? { ...newPet(saved.updated), ...saved } : newPet(Date.now());
-}
-const save = () => writeSave(SAVE_FILE, pet);
+let { current, pets } = moveIn(loadSave(SAVE_FILE), Date.now());
+let pet = pets[current];
+const home = () => ({ current, pets: { ...pets, [current]: pet }, out: out() });
+const save = () => writeSave(SAVE_FILE, home());
 
-let pet = advance(load(), Date.now());
 const tiles = new Map(); // context -> { column, row }
 let slots = new Map(); // context -> 0..8
+const switches = new Set(); // contexts of Switch Pet keys
+const singles = new Map(); // contexts of one-key pets -> which pet lives there
+const minis = new Map(); // pet -> what it's doing on its own key
 const lastImage = new Map();
 let frame = 0;
 let lastTouch = Date.now();
@@ -43,6 +47,29 @@ let gameOverAt = 0;
 let lastTick = Date.now();
 let ticks = 0;
 
+// The pets on show. The same pet can be on the 3x3 keys and on its own key; it's still one pet.
+const out = () => [...new Set([...(tiles.size ? [current] : []), ...singles.values()])];
+const getPet = (id) => (id === current ? pet : pets[id]);
+function setPet(id, next) { if (id === current) pet = next; else pets = { ...pets, [id]: next }; }
+
+// Keys came or went: pets that left are paused, and pets that arrived carry on.
+function rearrange(change) {
+  const now = Date.now();
+  const before = out();
+  change();
+  const after = out();
+  const left = before.filter((id) => !after.includes(id));
+  const arrived = after.filter((id) => !before.includes(id));
+  for (const id of left) { setPet(id, advance(getPet(id), now)); minis.delete(id); }
+  for (const id of arrived) setPet(id, wake(getPet(id), now));
+  if (left.length || arrived.length) save();
+}
+
+function mini(id) {
+  if (!minis.has(id)) minis.set(id, { reaction: 'hello', ends: frame + REACTION_FRAMES, level: levelInfo(getPet(id).xp).level, touched: Date.now() });
+  return minis.get(id);
+}
+
 function react(name) { reaction = name; reactionEnds = frame + REACTION_FRAMES; }
 
 const controls = () => (game.over ? ['quit', 'again', null] : ['left', 'quit', 'right']);
@@ -52,6 +79,43 @@ function endGame() {
   game = null;
   react('hello');
   save();
+}
+
+// A different set of pets, or a different one of them, is on the deck from now on.
+function bringOut(next, now) {
+  ({ current, pets } = next);
+  pet = pets[current];
+  game = null;
+  statsOpen = false;
+  roamStart = 0;
+  zoomStart = 0;
+  shownLevel = levelInfo(pet.xp).level;
+  lastTouch = now;
+  react('hello');
+}
+
+function pressSwitch() {
+  const now = Date.now();
+  if (game) endGame(); // keeps the score
+  bringOut(switchTo(home(), nextPet(current), now), now);
+  save();
+}
+
+// A one-key pet gets whatever it needs most.
+function pressSingle(context) {
+  const now = Date.now();
+  const id = singles.get(context);
+  const result = act(advance(getPet(id), now), mostNeeded(getPet(id)));
+  setPet(id, result.pet);
+  Object.assign(mini(id), { reaction: result.reaction, ends: frame + REACTION_FRAMES, touched: now });
+  if (id === current) lastTouch = now;
+  save();
+}
+
+function chooseSingle(context, id) {
+  rearrange(() => singles.set(context, id));
+  minis.delete(id); // says hello on its new key
+  ws.send(JSON.stringify({ event: 'setSettings', context, payload: { pet: id } }));
 }
 
 function pressInGame(slot) {
@@ -122,32 +186,32 @@ function press(context) {
 }
 
 // Export and Import, from the options in Control Deck.
-async function answerPanel({ type, text } = {}) {
+async function answerPanel({ type, text, key, pet: chosen } = {}) {
   const now = Date.now();
-  if (type === 'status') return { type: 'status', pet: describe(pet) };
+  if (type === 'choose' && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
+  if (type === 'status' || type === 'choose') {
+    const lives = singles.get(key);
+    return { type: 'status', pets: describe(home(), lives && [lives]), ...(lives && { lives, choices: PETS }) };
+  }
   if (type === 'export') {
-    try { return { type: 'exported', file: await exportPet(advance(pet, now)) }; } catch { return { type: 'failed', reason: "The file couldn't be saved. Is the drive full?" }; }
+    try { return { type: 'exported', file: await exportPets(moveIn(home(), now)) }; } catch { return { type: 'failed', reason: "The file couldn't be saved. Is the drive full?" }; }
   }
   if (type !== 'check' && type !== 'import') return null;
   const incoming = fromFile(text, now);
   if (!incoming) return { type: 'failed', reason: "That file isn't a Deck Pet export, or it's damaged. Nothing was changed." };
-  if (type === 'check') return { type: 'checked', pet: describe(incoming), current: describe(pet) };
+  if (type === 'check') return { type: 'checked', pets: describe(incoming), replaced: describe(home(), Object.keys(incoming.pets)) };
   let kept;
-  try { kept = keepCopy(SAVE_FILE, pet, now); } catch { return { type: 'failed', reason: "Your current pet couldn't be backed up, so nothing was changed." }; }
-  pet = advance(incoming, now);
-  writeSave(SAVE_FILE, pet, now, true);
-  game = null;
-  statsOpen = false;
-  roamStart = 0;
-  zoomStart = 0;
-  shownLevel = levelInfo(pet.xp).level;
-  lastTouch = now;
-  react('hello');
-  return { type: 'imported', pet: describe(pet), kept };
+  try { kept = keepCopy(SAVE_FILE, home(), now); } catch { return { type: 'failed', reason: "Your current pets couldn't be backed up, so nothing was changed." }; }
+  // Pets that aren't in the file stay as they are.
+  bringOut(moveIn({ current: incoming.current, pets: { ...home().pets, ...incoming.pets } }, now), now);
+  for (const id of singles.values()) if (id !== current && incoming.pets[id]) setPet(id, wake(getPet(id), now)); // it was paused on the other computer
+  minis.clear();
+  writeSave(SAVE_FILE, home(), now, true);
+  return { type: 'imported', pets: describe(home()), kept };
 }
 
 function tick() {
-  if (!tiles.size || ws.readyState !== WebSocket.OPEN) return;
+  if (!(tiles.size || switches.size || singles.size) || ws.readyState !== WebSocket.OPEN) return;
   ticks++;
   const now = Date.now();
   if (game) {
@@ -163,34 +227,55 @@ function tick() {
   draw();
 }
 
+// Left alone, a pet nods off at night or when it's worn out, and gets up again when it's rested.
+function settle(pet, touched, now) {
+  if (now - touched < IDLE_AFTER_MS) return pet;
+  const night = isNight(new Date(now));
+  if (!pet.asleep && (night || pet.energy < 15)) return { ...advance(pet, now), asleep: true };
+  if (pet.asleep && !night && pet.energy > 95) return { ...advance(pet, now), asleep: false };
+  return pet;
+}
+
+function drawSingle(id, now) {
+  const doing = mini(id);
+  if (!(tiles.size && id === current)) setPet(id, settle(getPet(id), doing.touched, now));
+  const pet = getPet(id);
+  if (doing.reaction && frame >= doing.ends) doing.reaction = null;
+  const { level } = levelInfo(pet.xp);
+  if (level > doing.level) Object.assign(doing, { level, reaction: 'levelup', ends: frame + PARTY_FRAMES });
+  return drawTile('pal', { id, pet, mood: mood(pet), reaction: doing.reaction, dirty: pet.clean < 35, level }, frame);
+}
+
 function draw() {
   const now = Date.now();
-  if (frame % 240 === 0 && ticks % 2 === 0) { pet = advance(pet, now); save(); }
+  if (frame % 240 === 0 && ticks % 2 === 0) { for (const id of out()) setPet(id, advance(getPet(id), now)); save(); }
   if (reaction && frame >= reactionEnds) reaction = null;
-  const idle = now - lastTouch >= IDLE_AFTER_MS;
-  const night = isNight(new Date(now));
-  if (idle && !pet.asleep && (night || pet.energy < 15)) pet = { ...advance(pet, now), asleep: true };
-  else if (idle && pet.asleep && !night && pet.energy > 95) pet = { ...advance(pet, now), asleep: false };
+  if (tiles.size) pet = settle(pet, lastTouch, now);
   const { level } = levelInfo(pet.xp);
   if (level > shownLevel && !game) {
     shownLevel = level;
     reaction = 'levelup';
     reactionEnds = frame + PARTY_FRAMES;
   }
-  const state = { pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, roaming: Boolean(roamStart), want: reaction === 'talk' ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 60000)) };
+  const state = { id: current, pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, roaming: Boolean(roamStart), want: reaction === 'talk' ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 60000)) };
   const bigScene = slots.size > 1 && (roamStart || reaction === 'levelup');
   const zooming = zoomStart && slots.size > 1;
-  const scene = game ? drawGame(game, pet.best || 0, frame)
+  const scene = game ? drawGame(game, pet.best || 0, frame, current)
     : zooming ? drawZoomies(state, Math.floor((now - zoomStart) / TICK_MS)) : bigScene && drawScene(state, frame, roamStart ? Math.floor((now - roamStart) / TICK_MS) : 0);
+  const show = (context, canvas) => {
+    const image = `data:image/png;base64,${canvas.png(3).toString('base64')}`;
+    if (lastImage.get(context) === image) return; // only send keys that changed
+    lastImage.set(context, image);
+    ws.send(JSON.stringify({ event: 'setImage', context, payload: { target: 0, image } }));
+  };
+  for (const context of switches) show(context, drawSwitch(nextPet(current)));
+  if (ticks % 2 === 0) for (const [context, id] of singles) show(context, drawSingle(id, now));
   for (const [context, slot] of slots) {
     let canvas;
     if (game && slot > 5) canvas = controls()[slot - 6] ? drawControl(controls()[slot - 6]) : new Canvas(TILE, TILE);
-    else if (statsOpen && !scene) canvas = drawStatsKey(slot, pet);
+    else if (statsOpen && !scene) canvas = drawStatsKey(slot, pet, current);
     else canvas = scene ? sceneTile(scene, slot) : drawTile(ROLES[slot], state, frame);
-    const image = `data:image/png;base64,${canvas.png(3).toString('base64')}`;
-    if (lastImage.get(context) === image) continue; // only send keys that changed
-    lastImage.set(context, image);
-    ws.send(JSON.stringify({ event: 'setImage', context, payload: { target: 0, image } }));
+    show(context, canvas);
   }
 }
 
@@ -198,14 +283,24 @@ ws.on('open', () => ws.send(JSON.stringify({ event: arg('-registerEvent'), uuid:
 ws.on('message', (raw) => {
   const { event, action, context, payload } = JSON.parse(raw.toString());
   if (event === 'willAppear') {
-    tiles.set(context, payload?.coordinates);
+    if (action === SWITCH_ACTION) switches.add(context);
+    else if (action === SINGLE_ACTION) {
+      const lives = payload?.settings?.pet;
+      if (isKnown(lives)) rearrange(() => singles.set(context, lives));
+      else if (!singles.has(context)) chooseSingle(context, firstFree(out()));
+    } else rearrange(() => tiles.set(context, payload?.coordinates));
     lastImage.delete(context);
     slots = assignSlots(tiles);
   } else if (event === 'willDisappear') {
-    tiles.delete(context);
+    switches.delete(context);
+    rearrange(() => { tiles.delete(context); singles.delete(context); });
     lastImage.delete(context);
     slots = assignSlots(tiles);
-  } else if (event === 'keyDown') press(context);
+  } else if (event === 'keyDown') {
+    if (switches.has(context)) pressSwitch();
+    else if (singles.has(context)) pressSingle(context);
+    else press(context);
+  }
   else if (event === 'sendToPlugin') {
     answerPanel(payload).then((reply) => reply && ws.send(JSON.stringify({ event: 'sendToPropertyInspector', action, context, payload: reply })));
   }

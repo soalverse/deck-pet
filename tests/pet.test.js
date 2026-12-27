@@ -78,17 +78,18 @@ test('a single key is Simba, and pressing him gives what he needs', () => {
 });
 
 const { roamAt, ROUND } = require('../src/roam');
-const { drawSimba } = require('../src/simba');
+const { drawPet } = require('../src/draw-pet');
+const { PETS } = require('../src/pets');
 const { Canvas } = require('../src/canvas');
 
-test('roaming Simba is never cut off, except when slipping out to play peekaboo', () => {
+for (const { id, name } of PETS) test(`roaming ${name} is never cut off, except when slipping out to play peekaboo`, () => {
   const pad = 100;
   for (let step = 0; step < ROUND * 3; step++) {
     const at = roamAt(step);
     if (at.view === 'peek' || at.view === 'leave') continue;
     const c = new Canvas(160 + pad * 2, 160 + pad * 2);
     const hop = at.moving && step % 2 ? 3 : 0;
-    drawSimba(c, Math.round(at.x) + pad, Math.round(at.y) - hop + pad, at.k, at.k < 2 ? 1 : 2, { eyes: 'open', mouth: 'smile', tail: 2 });
+    drawPet(id, c, Math.round(at.x) + pad, Math.round(at.y) - hop + pad, at.k, at.k < 2 ? 1 : 2, { eyes: 'open', mouth: 'smile', tail: 2 });
     c.px.forEach((p, i) => {
       const [x, y] = [(i % c.w) - pad, Math.floor(i / c.w) - pad];
       if (p && (x < 0 || y < 0 || x >= 160 || y >= 160)) assert.fail(`step ${step} (${at.view}) drew outside at ${x},${y}`);
@@ -131,27 +132,70 @@ test('progress is kept, and a damaged or missing save falls back to the backup',
   const file = path.join(dir, 'pet.json');
   const pet = { ...newPet(1000), xp: 5000 };
   assert.equal(loadSave(file), null);
-  writeSave(file, pet);
-  assert.deepEqual(loadSave(file), pet);
+  const home = { current: 'cat', pets: { cat: pet } };
+  writeSave(file, home);
+  assert.deepEqual(loadSave(file), home);
+  fs.writeFileSync(file, JSON.stringify(pet)); // a save from before there were several pets
+  assert.deepEqual(loadSave(file), home);
   for (const damage of ['', '{"food":', '\0'.repeat(300), '{"food":50,"updated":1,"xp":null}']) {
     fs.writeFileSync(file, damage);
-    assert.equal(loadSave(file).xp, 5000);
+    assert.equal(loadSave(file).pets.cat.xp, 5000);
   }
   assert.ok(fs.existsSync(file + '.damaged'));
   fs.unlinkSync(file);
-  assert.equal(loadSave(file).xp, 5000);
+  assert.equal(loadSave(file).pets.cat.xp, 5000);
   fs.rmSync(dir, { recursive: true });
 });
 
 const { toFile, fromFile } = require('../src/transfer');
 
-test('an exported pet comes back the same, and bad files are refused', () => {
+test('exported pets come back the same, and bad files are refused', () => {
   const now = 1e12;
   const pet = { ...newPet(now - 1000), xp: 5000, best: 45, food: 33.5, xpDay: '2026-12-26', xpToday: 30, asleep: true };
-  assert.deepEqual(fromFile(toFile(pet), now), pet);
-  assert.deepEqual(fromFile(JSON.stringify(pet), now), pet);
-  assert.equal(fromFile(toFile({ ...pet, updated: now * 2 }), now).updated, now);
-  assert.equal(fromFile(toFile({ ...pet, food: 9999 }), now).food, 100);
-  assert.equal('extra' in fromFile(toFile({ ...pet, extra: 1 }), now), false);
-  for (const bad of ['', 'hello', 'null', '[]', '{}', '{"type":"deck-pet"}', toFile(pet).slice(0, 60), toFile({ ...pet, xp: -5 }), toFile({ ...pet, xp: 'lots' })]) assert.equal(fromFile(bad, now), null);
+  const home = (cat) => ({ current: 'cat', pets: { cat } });
+  const two = { current: 'dog', pets: { cat: pet, dog: { ...pet, xp: 7 } } };
+  assert.deepEqual(fromFile(toFile(two), now), two);
+  assert.deepEqual(fromFile(JSON.stringify(pet), now), home(pet));
+  assert.deepEqual(fromFile(JSON.stringify({ type: 'deck-pet', version: 1, pet }), now), home(pet)); // exported by 0.2.0
+  assert.equal(fromFile(toFile(home({ ...pet, updated: now * 2 })), now).pets.cat.updated, now);
+  assert.equal(fromFile(toFile(home({ ...pet, food: 9999 })), now).pets.cat.food, 100);
+  assert.equal('extra' in fromFile(toFile(home({ ...pet, extra: 1 })), now).pets.cat, false);
+  for (const bad of ['', 'hello', 'null', '[]', '{}', '{"type":"deck-pet"}', toFile(home(pet)).slice(0, 60), toFile(home({ ...pet, xp: -5 })), toFile(home({ ...pet, xp: 'lots' })), toFile({ current: 'dog', pets: { cat: pet } }), toFile({ current: 'cat', pets: { cat: pet, '../x': pet } })]) assert.equal(fromFile(bad, now), null);
+});
+
+const { moveIn, switchTo, nextPet, firstFree, openSave } = require('../src/pets');
+
+test('each pet keeps its own level, and pets that are away are paused', () => {
+  const hour = 3600000;
+  let home = moveIn({ current: 'cat', pets: { cat: { ...newPet(0), xp: 5000 } } }, 0);
+  home = switchTo(home, 'dog', hour);
+  assert.equal(home.pets.dog.xp, 0);
+  assert.equal(home.pets.cat.food, 72); // one hungry hour before he was paused
+  home.pets.dog = { ...home.pets.dog, xp: 9 };
+  home = moveIn(home, 200 * hour); // a restart while the cat is away
+  home = switchTo({ ...home, current: 'dog' }, 'cat', 200 * hour);
+  assert.equal(home.pets.cat.food, 72);
+  assert.equal(home.pets.cat.xp, 5000);
+  assert.equal(home.pets.dog.xp, 9);
+  assert.equal(advance(home.pets.cat, 201 * hour).food, 64);
+  const list = [{ id: 'cat' }, { id: 'dog' }, { id: 'turtle' }];
+  assert.deepEqual(['cat', 'dog', 'turtle'].map((id) => nextPet(id, list)), ['dog', 'turtle', 'cat']);
+});
+
+test('every pet that is out gets hungry, even while the computer is off; paused ones do not', () => {
+  const hour = 3600000;
+  const pets = Object.fromEntries(PETS.map(({ id }, i) => [id, { ...newPet(0), xp: i * 100 }]));
+  const saved = openSave(JSON.parse(JSON.stringify({ current: 'cat', pets, out: ['dog', 'bunny'] })));
+  const later = moveIn(saved, 5 * hour).pets;
+  assert.deepStrictEqual([later.cat.food, later.dog.food, later.bunny.food, later.turtle.food], [80, 40, 40, 80]);
+  assert.deepStrictEqual(PETS.map(({ id }) => later[id].xp), [0, 100, 200, 300]);
+  assert.strictEqual(moveIn({ ...saved, out: ['dragon', 'fish'] }, hour).pets.dog.food, 80); // pets from a newer version are ignored
+  const swapped = switchTo({ ...saved, pets }, 'dog', 5 * hour); // Cleo was already out on her own key
+  assert.strictEqual(swapped.pets.dog.food, 40);
+});
+
+test('a new one-key pet is one that is not out yet', () => {
+  assert.strictEqual(firstFree(['cat']), 'dog');
+  assert.strictEqual(firstFree(['cat', 'dog', 'turtle']), 'bunny');
+  assert.strictEqual(firstFree(PETS.map(({ id }) => id)), 'cat');
 });

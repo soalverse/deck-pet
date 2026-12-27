@@ -1,65 +1,12 @@
+const { ell, seg, tri, any, mirror, placed } = require('./shapes');
+
 // Simba: an orange tabby with a white chin, pink nose and striped legs.
-// He is described as shapes on a 48x48 grid, so the same cat can be drawn small or large.
 const INK = '#4a2413';
 const FUR = { base: '#e8923c', light: '#f6b562', stripe: '#bf5f1e', cream: '#ffe9c9', white: '#fffaf0', ear: '#f3a6a0', nose: '#e8788a', shade: '#d07a2c' };
 
-const ell = (cx, cy, rx, ry) => (u, v) => ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2 <= 1;
-const seg = (x1, y1, x2, y2, r) => (u, v) => {
-  const [dx, dy] = [x2 - x1, y2 - y1];
-  const t = Math.max(0, Math.min(1, ((u - x1) * dx + (v - y1) * dy) / (dx * dx + dy * dy || 1)));
-  return (u - x1 - t * dx) ** 2 + (v - y1 - t * dy) ** 2 <= r * r;
-};
-const tri = ([ax, ay], [bx, by], [cx, cy]) => (u, v) => {
-  const side = (x1, y1, x2, y2) => (x2 - x1) * (v - y1) - (y2 - y1) * (u - x1);
-  const s = [side(ax, ay, bx, by), side(bx, by, cx, cy), side(cx, cy, ax, ay)];
-  return s.every((n) => n >= 0) || s.every((n) => n <= 0);
-};
-const any = (...shapes) => (u, v) => shapes.some((f) => f(u, v));
-const mirror = (f) => (u, v) => f(u, v) || f(48 - u, v);
-
-// k = canvas pixels per grid unit, cell = size of one visible "pixel" on the canvas.
-function painter(c, x, y, k, cell, warp) {
-  const n = Math.ceil((48 * k) / cell) + 2;
-  let clip = null;
-  const mask = (shape) => {
-    const m = new Uint8Array(n * n);
-    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
-      const [u, v] = warp(((i - 0.5) * cell) / k, ((j - 0.5) * cell) / k);
-      if (shape(u, v)) m[j * n + i] = 1;
-    }
-    return m;
-  };
-  const dot = (i, j, color) => c.rect(x + (i - 1) * cell, y + (j - 1) * cell, cell, cell, color);
-  const each = (fn) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) fn(i, j, j * n + i); };
-  return {
-    // A body part: filled, with a dark outline, and later details stay inside it.
-    part(shape, color) {
-      const m = mask(shape);
-      each((i, j, at) => {
-        if (m[at]) dot(i, j, color);
-        else if ((i && m[at - 1]) || (i < n - 1 && m[at + 1]) || (j && m[at - n]) || (j < n - 1 && m[at + n])) dot(i, j, INK);
-      });
-      clip = m;
-    },
-    detail(shape, color, free) {
-      const m = mask(shape);
-      each((i, j, at) => { if (m[at] && (free || clip[at])) dot(i, j, color); });
-    },
-  };
-}
-
 // Draws the head at its usual spot, or moved and turned for the sleeping pose.
 function head(p, pose, place) {
-  let put = (f) => f;
-  if (place) {
-    const [cos, sin] = [Math.cos(place.turn), Math.sin(place.turn)];
-    put = (f) => (u, v) => {
-      const [a, b] = [u - place.x, v - place.y];
-      return f(24 + a * cos + b * sin, 19 - a * sin + b * cos);
-    };
-  }
-  const part = (f, color) => p.part(put(f), color);
-  const detail = (f, color, free) => p.detail(put(f), color, free);
+  const { part, detail } = placed(p, place);
   const flat = pose.ears === 'flat';
   const ear = flat ? [[12, 18], [5, 10], [20, 10]] : [[11.6, 17], [12, 2.5], [22.5, 10]];
   const inner = flat ? [[12.5, 15.5], [7.5, 11], [17, 11]] : [[13.4, 13], [13.6, 5.5], [19, 10]];
@@ -125,20 +72,4 @@ function sleeping(p, pose) {
   head(p, { ...pose, eyes: pose.awake ? 'happy' : 'shut', mouth: 'smile' }, { x: 15.5, y: 31.5, turn: Math.PI * 0.87 });
 }
 
-// Just his tilted head, leaning in from the side of the screen. out runs from 0 (hidden) to 1.
-function drawPeek(c, side, out, pose) {
-  const left = side === 'left';
-  const k = 2.6;
-  const centre = left ? -44 + out * 66 : 204 - out * 66;
-  const p = painter(c, Math.round(centre - 24 * k), Math.round(80 - 24 * k), k, 2, (u, v) => [u, v]);
-  head(p, pose, { x: 24, y: 24, turn: left ? 1.05 : -1.05 });
-}
-
-function drawSimba(c, x, y, k, cell, pose) {
-  const stretch = 1 - (pose.squash || 0) * 0.035; // breathing and bouncing
-  const p = painter(c, x, y, k, cell, (u, v) => [u, 46 + (v - 46) / stretch]);
-  if (pose.sleeping) sleeping(p, pose); else sitting(p, pose);
-  if (pose.dirty) p.detail(any(ell(15, 40, 1.4, 0.9), ell(31, 35, 1.3, 0.8), ell(29, 13, 1.2, 0.8), ell(27, 42, 1.2, 0.8)), '#6b4a35', true);
-}
-
-module.exports = { drawSimba, drawPeek };
+module.exports = { outline: INK, head, sitting, sleeping };

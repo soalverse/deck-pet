@@ -2,14 +2,36 @@
   "Actions": [
     {
       "Icon": "static/icon.png",
-      "Name": "Deck Pet",
+      "Name": "Deck Pet (3x3)",
       "States": [{ "Image": "static/icon.png" }],
       "Controllers": ["Keypad"],
       "UserTitleEnabled": false,
       "SupportedInMultiActions": false,
-      "Tooltip": "Use one key for a mini pet, or a 3x3 block of keys for the full pet.",
+      "Tooltip": "The full pet. Add it to a 3x3 block of nine keys.",
       "PropertyInspectorPath": "propertyInspector/index.html",
       "UUID": "com.soalverse.deckpet.tile"
+    },
+    {
+      "Icon": "static/single.png",
+      "Name": "Deck Pet (1 key)",
+      "States": [{ "Image": "static/single.png" }],
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "Tooltip": "A mini pet on one key. Choose who lives there in the key's settings.",
+      "PropertyInspectorPath": "propertyInspector/index.html",
+      "UUID": "com.soalverse.deckpet.single"
+    },
+    {
+      "Icon": "static/switch.png",
+      "Name": "Switch Pet",
+      "States": [{ "Image": "static/switch.png" }],
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "Tooltip": "Optional. Swaps the 3x3 pet for your next one. Each pet keeps its own level.",
+      "PropertyInspectorPath": "propertyInspector/index.html",
+      "UUID": "com.soalverse.deckpet.switch"
     }
   ],
   "SDKVersion": 1,
@@ -18,10 +40,10 @@
   "Icon": "static/icon.png",
   "CodePath": "plugin/index.js",
   "CodePathWin": "plugin/index.js",
-  "Description": "A pixel pet that lives on nine keys",
+  "Description": "Pixel pets that live on your deck",
   "Category": "Deck Pet",
   "CategoryIcon": "static/icon.png",
-  "Version": "0.2.0",
+  "Version": "0.3.0",
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
   "Software": { "MinimumVersion": "3.10.188.226" },
   "Nodejs": { "Version": "20" }

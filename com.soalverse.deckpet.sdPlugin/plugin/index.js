@@ -3861,7 +3861,7 @@ var require_pet = __commonJS({
     var SLEEP_ENERGY_PER_HOUR = 25;
     var FLOOR = 5;
     var clamp = (n) => Math.max(FLOOR, Math.min(100, n));
-    var newPet2 = (now) => ({ food: 80, fun: 80, energy: 80, clean: 90, asleep: false, xp: 0, best: 0, updated: now });
+    var newPet = (now) => ({ food: 80, fun: 80, energy: 80, clean: 90, asleep: false, xp: 0, best: 0, updated: now });
     function advance2(pet2, now) {
       const hours = Math.max(0, now - pet2.updated) / 36e5;
       const next = { ...pet2, updated: now };
@@ -3934,7 +3934,7 @@ var require_pet = __commonJS({
       return { pet: gainXp(next, earnedXp(pet2, next, action)), reaction: action };
     }
     var finishGame2 = (pet2, score) => gainXp({ ...pet2, fun: clamp(pet2.fun + Math.min(40, 5 + score * 2)), best: Math.max(pet2.best || 0, score) }, score);
-    module2.exports = { newPet: newPet2, advance: advance2, act: act2, finishGame: finishGame2, levelInfo: levelInfo2, xpToday, fullDay, DAILY_XP, wants: wants2, mostNeeded: mostNeeded2, mood: mood2, isNight: isNight2 };
+    module2.exports = { newPet, advance: advance2, act: act2, finishGame: finishGame2, levelInfo: levelInfo2, xpToday, fullDay, DAILY_XP, wants: wants2, mostNeeded: mostNeeded2, mood: mood2, isNight: isNight2 };
   }
 });
 
@@ -3951,11 +3951,11 @@ var require_canvas = __commonJS({
       const body = Buffer.concat([Buffer.from(type), data]);
       let crc = 4294967295;
       for (const b of body) crc = CRC[(crc ^ b) & 255] ^ crc >>> 8;
-      const out = Buffer.alloc(body.length + 8);
-      out.writeUInt32BE(data.length, 0);
-      body.copy(out, 4);
-      out.writeUInt32BE((crc ^ 4294967295) >>> 0, body.length + 4);
-      return out;
+      const out2 = Buffer.alloc(body.length + 8);
+      out2.writeUInt32BE(data.length, 0);
+      body.copy(out2, 4);
+      out2.writeUInt32BE((crc ^ 4294967295) >>> 0, body.length + 4);
+      return out2;
     }
     var rgb = (hex) => (4278190080 | parseInt(hex.slice(1), 16)) >>> 0;
     var Canvas2 = class _Canvas {
@@ -3989,9 +3989,9 @@ var require_canvas = __commonJS({
         }
       }
       crop(x, y, w, h) {
-        const out = new _Canvas(w, h);
-        for (let j = 0; j < h; j++) out.px.set(this.px.subarray((y + j) * this.w + x, (y + j) * this.w + x + w), j * w);
-        return out;
+        const out2 = new _Canvas(w, h);
+        for (let j = 0; j < h; j++) out2.px.set(this.px.subarray((y + j) * this.w + x, (y + j) * this.w + x + w), j * w);
+        return out2;
       }
       png(scale = 1) {
         const [w, h] = [this.w * scale, this.h * scale];
@@ -4018,11 +4018,9 @@ var require_canvas = __commonJS({
   }
 });
 
-// src/simba.js
-var require_simba = __commonJS({
-  "src/simba.js"(exports2, module2) {
-    var INK = "#4a2413";
-    var FUR = { base: "#e8923c", light: "#f6b562", stripe: "#bf5f1e", cream: "#ffe9c9", white: "#fffaf0", ear: "#f3a6a0", nose: "#e8788a", shade: "#d07a2c" };
+// src/shapes.js
+var require_shapes = __commonJS({
+  "src/shapes.js"(exports2, module2) {
     var ell = (cx, cy, rx, ry) => (u, v) => ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2 <= 1;
     var seg = (x1, y1, x2, y2, r) => (u, v) => {
       const [dx, dy] = [x2 - x1, y2 - y1];
@@ -4036,7 +4034,7 @@ var require_simba = __commonJS({
     };
     var any = (...shapes) => (u, v) => shapes.some((f) => f(u, v));
     var mirror = (f) => (u, v) => f(u, v) || f(48 - u, v);
-    function painter(c, x, y, k, cell, warp) {
+    function painter(c, x, y, k, cell, outline, warp) {
       const n = Math.ceil(48 * k / cell) + 2;
       let clip = null;
       const mask = (shape) => {
@@ -4057,7 +4055,7 @@ var require_simba = __commonJS({
           const m = mask(shape);
           each((i, j, at) => {
             if (m[at]) dot(i, j, color);
-            else if (i && m[at - 1] || i < n - 1 && m[at + 1] || j && m[at - n] || j < n - 1 && m[at + n]) dot(i, j, INK);
+            else if (i && m[at - 1] || i < n - 1 && m[at + 1] || j && m[at - n] || j < n - 1 && m[at + n]) dot(i, j, outline);
           });
           clip = m;
         },
@@ -4069,7 +4067,7 @@ var require_simba = __commonJS({
         }
       };
     }
-    function head(p, pose, place) {
+    function placed(p, place) {
       let put = (f) => f;
       if (place) {
         const [cos, sin] = [Math.cos(place.turn), Math.sin(place.turn)];
@@ -4080,6 +4078,33 @@ var require_simba = __commonJS({
       }
       const part = (f, color) => p.part(put(f), color);
       const detail = (f, color, free) => p.detail(put(f), color, free);
+      return { part, detail };
+    }
+    function eyes(detail, look, { x = 19, y = 19, iris, dark, line, lid }) {
+      if (look === "happy") detail(mirror(any(seg(x - 2, y + 1, x, y - 1, 0.6), seg(x, y - 1, x + 2, y + 1, 0.6))), line);
+      else if (look === "shut") detail(mirror(any(seg(x - 2, y, x, y + 1.2, 0.6), seg(x, y + 1.2, x + 2, y, 0.6))), line);
+      else {
+        const big = look === "wide" || look === "huge" ? 0.4 : 0;
+        const [rx, ry] = { wide: [0.9, 1.5], huge: [2, 2.4] }[look] || [1.5, 2];
+        detail(mirror(ell(x, y, 2.1 + big, 2.5 + big)), iris);
+        detail(mirror(ell(x, y, rx, ry)), dark);
+        detail(any(ell(x - 0.6, y - 1, 0.7, 0.7), ell(48 - x - 0.6, y - 1, 0.7, 0.7)), "#ffffff");
+        if (look === "cross") detail(mirror(tri([x - 3.2, y - 4.4], [x + 3.4, y - 4.4], [x + 3.4, y + 0.2])), lid);
+        if (look === "sad") detail(mirror(tri([x - 3.2, y - 4.4], [x + 3.4, y - 4.4], [x - 3.2, y - 0.4])), lid);
+      }
+    }
+    module2.exports = { ell, seg, tri, any, mirror, painter, placed, eyes };
+  }
+});
+
+// src/simba.js
+var require_simba = __commonJS({
+  "src/simba.js"(exports2, module2) {
+    var { ell, seg, tri, any, mirror, placed } = require_shapes();
+    var INK = "#4a2413";
+    var FUR = { base: "#e8923c", light: "#f6b562", stripe: "#bf5f1e", cream: "#ffe9c9", white: "#fffaf0", ear: "#f3a6a0", nose: "#e8788a", shade: "#d07a2c" };
+    function head(p, pose, place) {
+      const { part, detail } = placed(p, place);
       const flat = pose.ears === "flat";
       const ear = flat ? [[12, 18], [5, 10], [20, 10]] : [[11.6, 17], [12, 2.5], [22.5, 10]];
       const inner = flat ? [[12.5, 15.5], [7.5, 11], [17, 11]] : [[13.4, 13], [13.6, 5.5], [19, 10]];
@@ -4143,21 +4168,244 @@ var require_simba = __commonJS({
       p.detail(any(seg(22, 37, 30, 37.6, 0.7), seg(22, 40, 30, 40.4, 0.6)), FUR.stripe);
       head(p, { ...pose, eyes: pose.awake ? "happy" : "shut", mouth: "smile" }, { x: 15.5, y: 31.5, turn: Math.PI * 0.87 });
     }
-    function drawPeek(c, side, out, pose) {
-      const left = side === "left";
-      const k = 2.6;
-      const centre = left ? -44 + out * 66 : 204 - out * 66;
-      const p = painter(c, Math.round(centre - 24 * k), Math.round(80 - 24 * k), k, 2, (u, v) => [u, v]);
-      head(p, pose, { x: 24, y: 24, turn: left ? 1.05 : -1.05 });
+    module2.exports = { outline: INK, head, sitting, sleeping };
+  }
+});
+
+// src/cleo.js
+var require_cleo = __commonJS({
+  "src/cleo.js"(exports2, module2) {
+    var { ell, seg, tri, any, mirror, placed, eyes } = require_shapes();
+    var DARK = "#0d0c12";
+    var FUR = { base: "#30303a", shine: "#474756", tan: "#d99a55", white: "#fff6e6", shade: "#d8c4a4", tongue: "#f0788a" };
+    function head(p, pose, place) {
+      const { part, detail } = placed(p, place);
+      part(any(ell(24, 18.6, 11.8, 9.8), ell(24, 25, 8, 5.6)), FUR.base);
+      detail(ell(24, 11, 6, 1.6), FUR.shine);
+      detail(any(mirror(ell(17.2, 24.6, 3.6, 4.6)), ell(24, 26.6, 8.4, 4.4)), FUR.white);
+      detail(mirror(seg(20.3, 21.6, 19.6, 23.4, 1)), FUR.tan);
+      detail(any(tri([19.6, 18], [28.4, 18], [24, 27]), ell(24, 20, 2.6, 3)), FUR.base);
+      detail(mirror(ell(19.6, 13.9, 1.9, 1.4)), FUR.tan);
+      eyes(detail, pose.eyes, { x: 18.6, y: 18.4, iris: "#a8703a", dark: DARK, line: "#f4dcb8", lid: FUR.base });
+      if (pose.mouth === "frown") detail(any(seg(24, 25, 24, 26.4, 0.4), mirror(seg(24, 26.4, 21, 28, 0.5))), DARK);
+      else {
+        const open = pose.mouth === "open";
+        detail(any(mirror(seg(18.6, 25.2, 20.8, 27, 0.55)), ell(24, open ? 27.6 : 27, 3.8, open ? 2.4 : 1.7)), DARK);
+        detail(ell(24, open ? 28.8 : 28.2, 2, open ? 2.2 : 1.5), FUR.tongue);
+      }
+      detail(ell(24, 23.7, 2.7, 1.9), DARK);
+      detail(ell(23.2, 23, 0.8, 0.5), "#8c8ca0");
+      const low = pose.ears === "flat" ? 2.5 : 0;
+      for (const side of [(f) => f, (f) => (u, v) => f(48 - u, v)]) {
+        part(side(any(seg(14.8, 12.4, 12.2, 15 + low, 2.1), seg(12.2, 15 + low, 10.8, 23.4 + low, 2.4))), FUR.base);
+        detail(side(seg(13.8, 18 + low, 12.8, 24.6 + low, 0.8)), FUR.tan);
+      }
     }
-    function drawSimba(c, x, y, k, cell, pose) {
+    var leg = (p, x, up) => {
+      p.part(any(seg(x, 34, x, 43 - up, 2.8), ell(x, 44.2 - up, 3.7, 2)), FUR.white);
+      p.detail((u, v) => v < 38.5, FUR.tan);
+      p.detail((u, v) => v < 34.5, FUR.base);
+      p.detail(any(seg(x - 1.2, 44.4 - up, x - 1.2, 46, 0.35), seg(x + 1.2, 44.4 - up, x + 1.2, 46, 0.35)), DARK);
+    };
+    function sitting(p, pose) {
+      const sway = (pose.tail || 0) * 1.6;
+      p.part(any(seg(33, 42, 39.5, 38, 2.2), seg(39.5, 38, 40.5 + sway, 31, 1.9)), FUR.base);
+      p.detail(ell(40.5 + sway, 29.6, 2.4, 1.6), FUR.tan);
+      p.part((u, v) => v <= 46 && any(ell(24, 37.5, 11.5, 11), ell(15.6, 42, 5.6, 4.6), ell(32.4, 42, 5.6, 4.6))(u, v), FUR.base);
+      p.detail(mirror(ell(13, 44.8, 3.6, 1.8)), FUR.tan);
+      leg(p, 20, pose.step === 1 ? 2 : 0);
+      leg(p, 28, pose.step === 2 ? 2 : 0);
+      p.detail(mirror(any(seg(16.6, 31, 24, 36.4, 1.9), tri([20, 33], [24, 33], [24, 39]))), FUR.white, true);
+      head(p, pose);
+    }
+    function sleeping(p, pose) {
+      p.part(any(seg(41, 38, 45, 42, 1.9), seg(45, 42, 39, 45, 1.8)), FUR.base);
+      p.part(any(ell(32, 32, 13.5, 8.8), ell(25, 31, 8, 7.8)), FUR.base);
+      p.detail(any(seg(21, 25, 27, 29, 2), seg(27, 29, 23, 35, 1.7)), FUR.white);
+      p.detail(ell(36, 29, 6, 2.6), FUR.shine);
+      for (const [x1, y1, x2, y2, x3, y3] of [[26, 28, 27, 19, 21.5, 17.5], [39, 28, 41, 20, 36, 18]]) {
+        p.part(any(seg(x1, y1, x2, y2, 2.6), seg(x2, y2, x3, y3, 2.5)), FUR.tan);
+        p.detail(any(seg(x2, y2 - 1, x3, y3, 2.6)), FUR.white);
+        p.detail(any(seg(x3 - 2.4, y3 - 0.8, x3 - 1, y3 - 0.6, 0.35), seg(x3 - 2.4, y3 + 1, x3 - 1, y3 + 1, 0.35)), DARK);
+      }
+      head(p, { ...pose, eyes: pose.awake ? "happy" : "shut", mouth: "smile" }, { x: 15.5, y: 31.5, turn: Math.PI * 0.87 });
+    }
+    module2.exports = { outline: "#85859c", head, sitting, sleeping };
+  }
+});
+
+// src/bunny.js
+var require_bunny = __commonJS({
+  "src/bunny.js"(exports2, module2) {
+    var { ell, seg, tri, any, mirror, placed, eyes } = require_shapes();
+    var DARK = "#3a2630";
+    var FUR = { base: "#f1dfcf", white: "#fffaf4", patch: "#c99a78", ear: "#f5a9b4", nose: "#ee7f95", shade: "#d9bfa9" };
+    function head(p, pose, place) {
+      const { part, detail } = placed(p, place);
+      if (pose.ears === "flat") {
+        part(mirror(any(seg(17, 13, 9.5, 15, 2.7), seg(9.5, 15, 7.6, 24, 2.7))), FUR.base);
+        detail(mirror(seg(9.4, 17, 7.8, 23.6, 1.2)), FUR.ear);
+      } else {
+        part(seg(19, 13, 17, 5.4, 2.9), FUR.base);
+        detail(seg(18.7, 12, 17.2, 6, 1.3), FUR.ear);
+        part(any(seg(29, 13, 31.4, 6.2, 2.8), seg(31.4, 6.2, 37.4, 9.8, 2.7)), FUR.patch);
+        detail(seg(33.6, 8.4, 37.4, 10.6, 1.2), FUR.ear);
+      }
+      part(any(ell(24, 19.6, 11.4, 8.8), mirror(ell(17.6, 23.2, 5, 4.4))), FUR.base);
+      detail(ell(31.4, 15, 5.4, 6), FUR.patch);
+      detail(any(mirror(ell(21.6, 24, 3.4, 2.8)), ell(24, 26, 3, 2)), FUR.white);
+      detail(mirror(ell(14.8, 23.2, 1.9, 1.2)), FUR.ear);
+      eyes(detail, pose.eyes, { x: 18.6, y: 18.6, iris: "#7a4a3a", dark: DARK, line: DARK, lid: FUR.base });
+      if (pose.mouth === "frown") detail(mirror(seg(24, 25, 22, 26.4, 0.45)), DARK);
+      else {
+        if (pose.mouth === "open") detail(ell(24, 26, 2, 1.8), DARK);
+        detail(any(seg(24, 23.6, 24, 24.8, 0.4), mirror(any(seg(24, 25, 22, 25.4, 0.45), seg(22, 25.4, 20.4, 24, 0.45)))), DARK);
+        detail((u, v) => Math.abs(u - 24) < 1.2 && v > 25.2 && v < 27.2, "#ffffff");
+      }
+      detail(tri([22.2, 21.6], [25.8, 21.6], [24, 23.8]), FUR.nose);
+    }
+    function sitting(p, pose) {
+      p.part(ell(35.6 + (pose.tail || 0) * 0.5, 40, 4, 3.8), FUR.white);
+      p.part((u, v) => v <= 46 && any(ell(24, 37.6, 10.6, 10), ell(16.4, 41, 5.4, 5.4), ell(31.6, 41, 5.4, 5.4))(u, v), FUR.base);
+      p.detail(ell(24, 37, 6, 8), FUR.white);
+      p.detail(ell(33.6, 38, 3, 4), FUR.patch);
+      const lift = pose.step || 0;
+      for (const [x, up] of [[16.8, lift === 1 ? 2 : 0], [31.2, lift === 2 ? 2 : 0]]) {
+        p.part(ell(x, 44 - up, 4.8, 2.1), FUR.white);
+        p.detail(any(seg(x - 1.4, 43.4 - up, x - 1.4, 45.4 - up, 0.35), seg(x + 1.4, 43.4 - up, x + 1.4, 45.4 - up, 0.35)), FUR.shade);
+      }
+      p.part(mirror(any(seg(18, 32.4, 21.6, 36.2, 2.1), ell(21.8, 36.6, 2.1, 1.9))), FUR.base);
+      head(p, pose);
+    }
+    function sleeping(p, pose) {
+      p.part(ell(44, 38, 3.4, 3.4), FUR.white);
+      p.part(any(ell(32, 33, 12.6, 8.4), ell(25, 32, 8, 7.6)), FUR.base);
+      p.detail(ell(31, 29.6, 9, 4.6), FUR.white);
+      p.part(any(seg(40, 28, 41, 20.4, 2.4), ell(40.6, 18.4, 2.6, 4)), FUR.base);
+      p.detail(any(ell(40.6, 19.6, 1.3, 1.5), ell(39.4, 16.4, 0.7, 0.7), ell(41.8, 16.4, 0.7, 0.7)), FUR.ear);
+      p.part(any(seg(35, 28, 34, 22.6, 2.2), ell(33.6, 20.6, 2.4, 3.6)), FUR.base);
+      p.detail(ell(33.6, 21.6, 1.2, 1.4), FUR.ear);
+      p.part(any(seg(25, 28, 28, 24.6, 2)), FUR.base);
+      head(p, { ...pose, eyes: pose.awake ? "happy" : "shut", mouth: "smile", ears: "flat" }, { x: 15.8, y: 32, turn: Math.PI * 0.87 });
+    }
+    module2.exports = { outline: "#7a5560", head, sitting, sleeping };
+  }
+});
+
+// src/turtle.js
+var require_turtle = __commonJS({
+  "src/turtle.js"(exports2, module2) {
+    var { ell, seg, any, mirror, placed, eyes } = require_shapes();
+    var DARK = "#16301f";
+    var SKIN = { base: "#7cc46a", light: "#a9e08a", spot: "#57a04e", shell: "#a8683a", plate: "#c98a4e", rim: "#e0b070", belly: "#f7e3a4", line: "#dcb968", blush: "#f59a8a" };
+    function head(p, pose, place) {
+      const { part, detail } = placed(p, place);
+      part(any(ell(24, 18.4, 11, 9.6), ell(24, 22.6, 11.6, 6)), SKIN.base);
+      detail(ell(24, 11.6, 6, 2), SKIN.light);
+      detail(any(ell(20.4, 11.6, 1.3, 0.9), ell(28, 12.4, 1.1, 0.8), ell(24.6, 10.2, 1, 0.7)), SKIN.spot);
+      detail(ell(24, 25.6, 7.4, 3), SKIN.light);
+      detail(mirror(ell(15, 23, 1.9, 1.2)), SKIN.blush);
+      eyes(detail, pose.eyes, { x: 17.8, y: 18.6, iris: "#ffffff", dark: DARK, line: DARK, lid: SKIN.base });
+      detail(mirror(ell(23, 21.6, 0.45, 0.45)), DARK);
+      if (pose.mouth === "open") {
+        detail(ell(24, 25, 2.8, 2), DARK);
+        detail(ell(24, 26, 1.7, 1), "#f0788a");
+      } else if (pose.mouth === "frown") detail(mirror(any(seg(24, 24.4, 22, 24.8, 0.5), seg(22, 24.8, 20.6, 26, 0.5))), DARK);
+      else detail(mirror(any(seg(24, 25.4, 21.6, 25, 0.5), seg(21.6, 25, 19.8, 23.6, 0.5))), DARK);
+    }
+    function sitting(p, pose) {
+      p.part(seg(36, 43, 41 + (pose.tail || 0) * 0.5, 44.4, 1.3), SKIN.base);
+      p.part((u, v) => v <= 45 && ell(24, 35, 15.4, 12.4)(u, v), SKIN.rim);
+      p.detail(ell(24, 34.4, 13.2, 10.6), SKIN.shell);
+      p.detail(mirror(any(ell(12.8, 31.6, 2.1, 2.6), ell(12.4, 37.8, 2, 2.4))), SKIN.plate);
+      const lift = pose.step || 0;
+      for (const [x, up] of [[17.6, lift === 1 ? 2 : 0], [30.4, lift === 2 ? 2 : 0]]) {
+        p.part(any(seg(x, 40, x, 43 - up, 3), ell(x, 44 - up, 4, 2)), SKIN.base);
+        p.detail(any(ell(x - 2, 45 - up, 0.6, 0.6), ell(x, 45.3 - up, 0.6, 0.6), ell(x + 2, 45 - up, 0.6, 0.6)), SKIN.light);
+      }
+      p.part(ell(24, 36, 8.6, 8), SKIN.belly);
+      p.detail(any(seg(24, 28, 24, 45, 0.45), seg(15, 34.4, 33, 34.4, 0.45), seg(15, 39, 33, 39, 0.45)), SKIN.line);
+      p.part(mirror(any(seg(15.6, 31.4, 12, 36.6, 2.3), ell(11.6, 37.4, 2.4, 2.2))), SKIN.base);
+      p.detail(mirror(ell(13.4, 34, 0.9, 0.9)), SKIN.spot);
+      const tuck = pose.ears === "flat" ? 3.5 : 0;
+      head(p, pose, tuck ? { x: 24, y: 19 + tuck, turn: 0 } : void 0);
+    }
+    function sleeping(p, pose) {
+      p.part(any(seg(43, 33, 46, 31.6, 1.2)), SKIN.base);
+      p.part(any(ell(31.6, 34.4, 13.6, 9.8)), SKIN.shell);
+      p.detail(any(ell(25, 41.6, 3, 1.9), ell(33, 42.6, 3, 1.6), ell(40, 39.6, 2.4, 2)), SKIN.plate);
+      p.detail((u, v) => v < 33 && v > 30.6, SKIN.rim);
+      for (const [x1, y1, x2, y2] of [[39, 27, 42, 20], [25, 27, 26, 19.6]]) {
+        p.part(any(seg(x1, y1, x2, y2, 2.5), ell(x2, y2 - 0.6, 2.8, 2.4)), SKIN.base);
+        p.detail(any(ell(x2 - 1.4, y2 - 2, 0.6, 0.6), ell(x2 + 0.6, y2 - 2.2, 0.6, 0.6)), SKIN.light);
+      }
+      p.part(ell(32, 28.6, 10.4, 4.4), SKIN.belly);
+      p.detail(any(seg(32, 24, 32, 33, 0.45), seg(22, 28.6, 42, 28.6, 0.45)), SKIN.line);
+      head(p, { ...pose, eyes: pose.awake ? "happy" : "shut", mouth: "smile" }, { x: 14.6, y: 32, turn: Math.PI * 0.87 });
+    }
+    module2.exports = { outline: "#2c5a38", head, sitting, sleeping };
+  }
+});
+
+// src/draw-pet.js
+var require_draw_pet = __commonJS({
+  "src/draw-pet.js"(exports2, module2) {
+    var { ell, any, painter } = require_shapes();
+    var LOOKS = { cat: require_simba(), dog: require_cleo(), bunny: require_bunny(), turtle: require_turtle() };
+    function drawPet(id, c, x, y, k, cell, pose) {
+      const look = LOOKS[id];
       const stretch = 1 - (pose.squash || 0) * 0.035;
-      const p = painter(c, x, y, k, cell, (u, v) => [u, 46 + (v - 46) / stretch]);
-      if (pose.sleeping) sleeping(p, pose);
-      else sitting(p, pose);
+      const p = painter(c, x, y, k, cell, look.outline, (u, v) => [u, 46 + (v - 46) / stretch]);
+      if (pose.sleeping) look.sleeping(p, pose);
+      else look.sitting(p, pose);
       if (pose.dirty) p.detail(any(ell(15, 40, 1.4, 0.9), ell(31, 35, 1.3, 0.8), ell(29, 13, 1.2, 0.8), ell(27, 42, 1.2, 0.8)), "#6b4a35", true);
     }
-    module2.exports = { drawSimba, drawPeek };
+    function drawPeek(id, c, side, out2, pose) {
+      const left = side === "left";
+      const k = 2.6;
+      const centre = left ? -44 + out2 * 66 : 204 - out2 * 66;
+      const p = painter(c, Math.round(centre - 24 * k), Math.round(80 - 24 * k), k, 2, LOOKS[id].outline, (u, v) => [u, v]);
+      LOOKS[id].head(p, pose, { x: 24, y: 24, turn: left ? 1.05 : -1.05 });
+    }
+    module2.exports = { drawPet, drawPeek };
+  }
+});
+
+// src/pets.js
+var require_pets = __commonJS({
+  "src/pets.js"(exports2, module2) {
+    var { newPet, advance: advance2 } = require_pet();
+    var PETS2 = [{ id: "cat", name: "Simba" }, { id: "dog", name: "Cleo" }, { id: "bunny", name: "Charlie" }, { id: "turtle", name: "Fred" }];
+    var isPet = (saved) => {
+      const { food, updated, xp = 0 } = saved || {};
+      return [food, updated, xp].every(Number.isFinite);
+    };
+    function openSave(data) {
+      if (isPet(data)) return { current: "cat", pets: { cat: data } };
+      const pets2 = data && data.pets;
+      if (!pets2 || typeof pets2 !== "object" || !Object.keys(pets2).length || !Object.values(pets2).every(isPet) || !isPet(pets2[data.current])) return null;
+      return { current: data.current, pets: pets2, ...Array.isArray(data.out) && { out: data.out } };
+    }
+    var isKnown2 = (id) => PETS2.some((pet2) => pet2.id === id);
+    var onShow = ({ current: current2, out: out2 = [current2] }) => out2.filter(isKnown2);
+    var wake2 = (pet2, now) => ({ ...newPet(now), ...pet2, updated: now });
+    function moveIn2(home2, now) {
+      const pets2 = { ...home2?.pets };
+      const out2 = home2 ? onShow(home2).filter((id) => pets2[id]) : [];
+      for (const id of out2) pets2[id] = advance2({ ...newPet(now), ...pets2[id] }, now);
+      const current2 = isKnown2(home2?.current) ? home2.current : PETS2[0].id;
+      if (!out2.includes(current2)) pets2[current2] = wake2(pets2[current2], now);
+      return { current: current2, pets: pets2 };
+    }
+    function switchTo2(home2, id, now) {
+      const pets2 = { ...home2.pets };
+      for (const shown of onShow(home2)) pets2[shown] = advance2(pets2[shown], now);
+      return { current: id, pets: { ...pets2, [id]: wake2(pets2[id], now) } };
+    }
+    var nextPet2 = (current2, list = PETS2) => list[(list.findIndex(({ id }) => id === current2) + 1) % list.length].id;
+    var firstFree2 = (taken) => (PETS2.find(({ id }) => !taken.includes(id)) || PETS2[0]).id;
+    var nameOf = (id) => PETS2.find((pet2) => pet2.id === id)?.name || id;
+    module2.exports = { PETS: PETS2, isKnown: isKnown2, openSave, wake: wake2, moveIn: moveIn2, switchTo: switchTo2, nextPet: nextPet2, firstFree: firstFree2, nameOf };
   }
 });
 
@@ -4213,8 +4461,8 @@ var require_roam = __commonJS({
       t -= LEAVE;
       if (t < PEEK * 2) {
         const into = t % PEEK;
-        const out = into < 8 ? 0 : into < 13 ? (into - 7) / 5 : into < 29 ? 1 : (PEEK - into - 1) / 4;
-        return { view: "peek", side: t < PEEK ? "left" : "right", out };
+        const out2 = into < 8 ? 0 : into < 13 ? (into - 7) / 5 : into < 29 ? 1 : (PEEK - into - 1) / 4;
+        return { view: "peek", side: t < PEEK ? "left" : "right", out: out2 };
       }
       t -= PEEK * 2;
       if (t < LEAVE) return { view: "leave", moving: true, ...between({ x: 164, y: ROWS[1], k: SMALL }, middle, (t + 1) / LEAVE) };
@@ -4229,7 +4477,8 @@ var require_roam = __commonJS({
 var require_draw = __commonJS({
   "src/draw.js"(exports2, module2) {
     var { Canvas: Canvas2 } = require_canvas();
-    var { drawSimba, drawPeek } = require_simba();
+    var { drawPet, drawPeek } = require_draw_pet();
+    var { nameOf } = require_pets();
     var { roamAt } = require_roam();
     var { levelInfo: levelInfo2, xpToday, fullDay, DAILY_XP } = require_pet();
     var TILE2 = 48;
@@ -4237,7 +4486,7 @@ var require_draw = __commonJS({
     var SCENE = TILE2 * 3 + GAP * 2;
     var INK = "#2b2140";
     var HEART = [".r.r.", "rrrrr", "rrrrr", ".rrr.", "..r.."];
-    var PAL = { r: "#ff5d7a", R: "#c93a5a", w: "#ffffff", y: "#ffd35c", o: "#f08a3c", b: "#8a5a3a", B: "#5f3b28", c: "#7fdcff", C: "#3d9fd6", g: "#7ed56f", G: "#3f9a4c", p: "#c9a6ff", k: INK, s: "#f6c9a0", S: "#d99a70", e: "#d8dbe8" };
+    var PAL = { r: "#ff5d7a", R: "#c93a5a", w: "#ffffff", y: "#ffd35c", o: "#f08a3c", O: "#c96a24", b: "#8a5a3a", B: "#5f3b28", c: "#7fdcff", C: "#3d9fd6", g: "#7ed56f", G: "#3f9a4c", p: "#c9a6ff", k: INK, n: "#ecd3a4", N: "#b8935a", s: "#f6c9a0", S: "#d99a70", e: "#d8dbe8" };
     var FONT = {
       A: "757755",
       D: "655556",
@@ -4297,10 +4546,21 @@ var require_draw = __commonJS({
       feed: { bg: "#3a2a4d", label: "FEED", art: ["....g.......", "...gGrr.rr..", "..rrrrrrrrr.", ".rrwrrrrrrrR", ".rwrrrrrrrrR", ".rrrrrrrrrrR", ".rrrrrrrrrrR", "..rrrrrrrrR.", "..rrrrrrrRR.", "...rrRRrRR.."] },
       treat: { bg: "#40304a", label: "TREAT", art: ["...ssssss...", "..ssssssss..", ".sssbsssssS.", ".sssssssbsS.", "sssssssssssS", "ssbssssssssS", ".sssssbsssS.", ".sssssssssS.", "..ssbsssSS..", "...SSSSSS..."] },
       game: { bg: "#2c2a55", label: "GAME", art: ["............", "..eeeeeeee..", ".eeeeeeeeee.", "eekeeeeeeree", "ekkkeeeeyege", "eekeeeeeecee", "eeeeeeeeeeee", "eeee....eeee", "eee......eee", ".e........e."] },
-      catnip: { bg: "#1f4030", label: "CATNIP", art: [".....gg.....", "....gggg....", ".gg.gGgg.gg.", "ggggggGgggGg", "gGggggGggGgg", ".gGgggGgGgg.", "..ggGgGGgg..", ".....GG.....", ".....GG.....", "....GG......"] },
       talk: { bg: "#3d3a26", label: "TALK", art: [".wwwwwwwwww.", "wwwwwwwwwwww", "wwkwwkkwwkww", "wwkwwkkwwkww", "wwwwwwwwwwww", "wwwwwwwwwwww", ".wwwwwwwwww.", "...www......", "..ww........", ".w.........."] },
       wash: { bg: "#1f4254", label: "WASH", art: [".......cc...", "..cc..cwcc..", ".cwcc.cccc..", ".cccc..cc...", "..cc........", ".....cccc...", "....cwwccc..", "....cwcccC..", "....cccccC..", ".....cccC..."] },
       nap: { bg: "#252a56", label: "NAP", art: ["....yyy.....", "..yyy.......", ".yyy....www.", ".yyy......w.", "yyyy.....w..", "yyyy....www.", ".yyyy.......", ".yyyyy...yy.", "..yyyyyyyy..", "....yyyyy..."] }
+    };
+    var CATNIP = [".....gg.....", "....gggg....", ".gg.gGgg.gg.", "ggggggGgggGg", "gGggggGggGgg", ".gGgggGgGgg.", "..ggGgGGgg..", ".....GG.....", ".....GG.....", "....GG......"];
+    var BONE = ["............", ".nn......nn.", "nnnn....nnnn", "nnnnnnnnnnnn", ".nnnnnnnnnn.", ".nnnnnnnnnN.", "nnnnnnnnnnnN", "nnnN....nnnN", ".nN......nN.", "............"];
+    var CARROT = ["........g.g.", ".......gggg.", "........gGg.", ".....ooogg..", "....ooooo...", "...ooOooo...", "..oooooo....", "..ooOoo.....", ".oooo.......", "oo.........."];
+    var BERRY = ["...g.gg.g...", "....gggg....", "..rrgGGgrr..", ".rrrrggrrrr.", ".ryrrrryrrR.", ".rrrryrrrrR.", "..rrrrrryR..", "..rryrrrR...", "...rrrrR....", "....rRR....."];
+    var FISH = ["c....ccccc..", "cc.ccwccccc.", "cccccccccckc", ".CCccccccccc", "CC.CCccccCC.", "C....CCCC..."];
+    var FISH_PAL = { c: "#8fb7ff", C: "#5b86dd", w: "#e4eeff", k: INK };
+    var THEMES = {
+      cat: { word: "MEOW", wild: { label: "CATNIP", bg: "#1f4030", art: CATNIP, crumbs: ["g", "G"] }, food: { art: FISH, pal: FISH_PAL, y: 0 } },
+      dog: { word: "WOOF", wild: { label: "BONE", bg: "#3b3048", art: BONE, crumbs: ["n", "N"] }, food: { art: BONE, pal: PAL, y: -4 } },
+      bunny: { word: "SQUEAK", wild: { label: "CARROT", bg: "#27443a", art: CARROT, crumbs: ["o", "O"] }, food: { art: CARROT, pal: PAL, y: -4 } },
+      turtle: { word: "BLUB", wild: { label: "BERRY", bg: "#4a2a3c", art: BERRY, crumbs: ["r", "R"] }, food: { art: BERRY, pal: PAL, y: -4 } }
     };
     var ROLES2 = ["feed", "treat", "catnip", "wash", "pal", "game", "nap", "stats", "talk"];
     function poseFor(state, frame2) {
@@ -4323,7 +4583,7 @@ var require_draw = __commonJS({
       if (reaction2 === "levelup") Object.assign(pose, { eyes: "happy", mouth: "open", squash: flip });
       return Object.assign(pose, reactions[reaction2]);
     }
-    var PERKS = { sparkles: 2, butterfly: 4, pawPrints: 6, glow: 8, kitten: 10 };
+    var PERKS = { sparkles: 2, butterfly: 4, pawPrints: 6, glow: 8, friend: 10 };
     var PAW = [".pp.pp.", "p.....p", "p.ppp.p", ".ppppp.", ".ppppp."];
     var CONFETTI = ["#ff5d6c", "#ffa04d", "#ffe05c", "#6fdc7a", "#5cb8ff", "#a77bff"];
     var SPARK = ["..y..", "..y..", "yywyy", "..y..", "..y.."];
@@ -4341,10 +4601,10 @@ var require_draw = __commonJS({
         c.art(WINGS[frame2 % 2], ...at(20 + Math.cos(t) * 18, 5 + Math.sin(t * 2) * 4), { p: "#7fd0ff", k: "#e8f6ff" }, Math.max(1, s - 1));
       }
     }
-    function drawKitten(c, x, y, k, cell, state, frame2) {
+    function drawFriend(c, x, y, k, cell, state, frame2) {
       const pose = poseFor({ ...state, dirty: false }, frame2 + 5);
       const hop = frame2 % 16 < 2 && !pose.sleeping ? cell : 0;
-      drawSimba(c, x, y - hop, k, cell, pose);
+      drawPet(state.id, c, x, y - hop, k, cell, pose);
     }
     function drawConfetti(c, frame2) {
       const size = c.w > TILE2 ? 4 : 2;
@@ -4388,9 +4648,9 @@ var require_draw = __commonJS({
       if (role === "pal") {
         const c2 = new Canvas2(TILE2, TILE2);
         const hop = state.reaction === "hello" && frame2 % 2 ? 2 : 0;
-        drawSimba(c2, 0, 1 - hop, 1, 1, poseFor(state, frame2));
+        drawPet(state.id, c2, 0, 1 - hop, 1, 1, poseFor(state, frame2));
         if (state.level >= PERKS.glow) c2.glow(frame2 % 8 < 4 ? "#ffd76a" : "#fff0b0", 1);
-        if (state.level >= PERKS.kitten) drawKitten(c2, state.mood === "asleep" ? 27 : 0, 27, 0.44, 1, state, frame2);
+        if (state.level >= PERKS.friend) drawFriend(c2, state.mood === "asleep" ? 27 : 0, 27, 0.44, 1, state, frame2);
         drawExtras(c2, 0, 1 - hop, 1, 1, state, frame2);
         drawPerks(c2, 0, 1 - hop, 1, 1, state, frame2);
         if (state.reaction === "levelup") {
@@ -4412,12 +4672,13 @@ var require_draw = __commonJS({
       }
       if (role === "catnip" && state.catnipWait) {
         const c2 = new Canvas2(TILE2, TILE2, "#1d2622");
-        c2.art(ICONS.catnip.art, 6, 2, { g: "#4a5a50", G: "#36443c" }, 3);
+        const grey = Object.fromEntries([..."gGnNoOrRy"].map((ch) => [ch, ch === ch.toLowerCase() ? "#4a5a50" : "#36443c"]));
+        c2.art(THEMES[state.id].wild.art, 6, 2, grey, 3);
         text(c2, `${state.catnipWait} MIN`, 24, 38, "#9fb0a6");
         return c2;
       }
-      if (role === "talk" && state.reaction === "talk") return drawBubble(state.want, frame2);
-      const icon = ICONS[role];
+      if (role === "talk" && state.reaction === "talk") return drawBubble(state.want, frame2, state.id);
+      const icon = role === "catnip" ? THEMES[state.id].wild : ICONS[role];
       const c = new Canvas2(TILE2, TILE2, icon.bg);
       if (state.want === role && frame2 % 2) {
         c.rect(0, 0, TILE2, TILE2, PAL.y);
@@ -4436,7 +4697,7 @@ var require_draw = __commonJS({
       const at = asleep ? { view: "sleep", x: 33, y: 2, k: 2.7 } : roamAt(party ? 0 : step2);
       if (party) drawConfetti(c, frame2);
       if (at.view === "peek") {
-        if (at.out > 0) drawPeek(c, at.side, at.out, { ...pose, eyes: pose.eyes === "shut" ? "shut" : "huge" });
+        if (at.out > 0) drawPeek(state.id, c, at.side, at.out, { ...pose, eyes: pose.eyes === "shut" ? "shut" : "huge" });
         return c;
       }
       const small = at.k < 2;
@@ -4450,12 +4711,12 @@ var require_draw = __commonJS({
           if (was.moving) c.art(PAW, Math.round(was.x + 21 * was.k) + i % 2 * 8, Math.round(was.y + 42 * was.k), { p: i < 6 ? "#ffc9c0" : i < 10 ? "#c98a90" : "#7d5668" }, 2);
         }
       }
-      drawSimba(c, x, y, at.k, cell, pose);
+      drawPet(state.id, c, x, y, at.k, cell, pose);
       if (state.level >= PERKS.glow && !party) c.glow(frame2 % 8 < 4 ? "#ffd76a" : "#fff0b0", cell);
-      if (state.level >= PERKS.kitten) {
-        if (asleep) drawKitten(c, 58, 100, 1.24, 2, state, frame2);
-        else if (at.view === "sit") drawKitten(c, 0, 100, 1.24, 2, state, frame2);
-        else if (small) drawKitten(c, x > 50 ? x - 22 : x + 66, y + 40, 0.65, 1, state, frame2);
+      if (state.level >= PERKS.friend) {
+        if (asleep) drawFriend(c, 58, 100, 1.24, 2, state, frame2);
+        else if (at.view === "sit") drawFriend(c, 0, 100, 1.24, 2, state, frame2);
+        else if (small) drawFriend(c, x > 50 ? x - 22 : x + 66, y + 40, 0.65, 1, state, frame2);
       }
       drawExtras(c, x, y, at.k, small ? 1 : 3, state, frame2);
       drawPerks(c, x, y, at.k, small ? 2 : 3, state, frame2);
@@ -4466,16 +4727,14 @@ var require_draw = __commonJS({
       }
       return c;
     }
-    var FISH = ["c....ccccc..", "cc.ccwccccc.", "cccccccccckc", ".CCccccccccc", "CC.CCccccCC.", "C....CCCC..."];
     var DROP = ["...bb...", "...bb...", "..bbbb..", ".bbwbbb.", ".bwbbbB.", ".bbbbBB.", "..bBBB.."];
-    var FISH_PAL = { c: "#8fb7ff", C: "#5b86dd", w: "#e4eeff", k: INK };
     var DROP_PAL = { b: "#45d0ff", B: "#1f8fd0", w: "#ffffff" };
     var LEFT = ["....yy......", "...yyy......", "..yyyy......", ".yyyyyyyyyyy", "yyyyyyyyyyyy", ".yyyyyyyyyyy", "..yyyy......", "...yyy......", "....yy......"];
     var QUIT = ["rr......rr", "rrr....rrr", ".rrr..rrr.", "..rrrrrr..", "...rrrr...", "..rrrrrr..", ".rrr..rrr.", "rrr....rrr", "rr......rr"];
     var AGAIN = ["...ggggg..g", "..gg...gggg", ".gg.....ggg", ".g.....gggg", ".g.........", ".g.......g.", ".gg.....gg.", "..gg...gg..", "...ggggg..."];
     var BOLT = ["...yy.", "..yy..", ".yyyy.", "...yy.", "..yy..", ".yy...", ".y...."];
     var UNLOCK_ART = { sparkles: [SPARK, PAL], butterfly: [WINGS[0], { p: "#7fd0ff", k: "#e8f6ff" }], pawPrints: [PAW, { p: "#ffc9c0" }], glow: [SPARK, { y: "#ffd76a", w: "#ffffff" }] };
-    function drawStatsKey2(slot, pet2) {
+    function drawStatsKey2(slot, pet2, id) {
       const c = new Canvas2(TILE2, TILE2, "#23263a");
       const bar = (value, color) => {
         c.rect(4, 36, 40, 8, "#0d0f1a");
@@ -4505,7 +4764,7 @@ var require_draw = __commonJS({
         const next = Object.entries(PERKS).find(([, at]) => at > level);
         text(c, "NEXT", 24, 4, "#ffffff");
         text(c, `LV ${next ? next[1] : level + 1}`, 24, 38, PAL.y);
-        if (next && next[0] === "kitten") drawSimba(c, 12, 11, 0.5, 1, { eyes: "open", mouth: "smile" });
+        if (next && next[0] === "friend") drawPet(id, c, 12, 11, 0.5, 1, { eyes: "open", mouth: "smile" });
         else if (next) {
           const [art, colors] = UNLOCK_ART[next[0]];
           c.art(art, 24 - art[0].length * 3 / 2, 15, colors, 3);
@@ -4513,7 +4772,8 @@ var require_draw = __commonJS({
       }
       if (slot === 7) {
         text(c, "BEST", 24, 4, "#ffffff");
-        c.art(FISH, 12, 13, FISH_PAL, 2);
+        const { art, pal, y } = THEMES[id].food;
+        c.art(art, 12, 15 + y, pal, 2);
         text(c, String(pet2.best || 0), 24, 32, PAL.y, 2);
       }
       if (slot === 8) {
@@ -4526,11 +4786,13 @@ var require_draw = __commonJS({
     function drawZoomies2(state, step2) {
       const c = new Canvas2(SCENE, SCENE);
       const pose = { eyes: "huge", mouth: "open", tail: step2 % 2 * 3, dirty: state.dirty };
+      const [light, dark] = THEMES[state.id].wild.crumbs;
+      const crumbs = { g: PAL[light], G: PAL[dark] };
       const leaves = () => {
-        for (let i = 0; i < 7; i++) c.art([".g", "gG", "G."], (i * 53 + step2 * 3) % SCENE, (i * 37 + step2 * 5) % SCENE, PAL, 2);
+        for (let i = 0; i < 7; i++) c.art([".g", "gG", "G."], (i * 53 + step2 * 3) % SCENE, (i * 37 + step2 * 5) % SCENE, crumbs, 2);
       };
       if (step2 < 10) {
-        drawSimba(c, step2 > 5 ? step2 % 2 * 4 - 2 : 0, 4, SCENE / 48, 2, { ...pose, mouth: "smile", squash: step2 > 5 ? step2 % 2 : 0 });
+        drawPet(state.id, c, step2 > 5 ? step2 % 2 * 4 - 2 : 0, 4, SCENE / 48, 2, { ...pose, mouth: "smile", squash: step2 > 5 ? step2 % 2 : 0 });
         leaves();
       } else if (step2 < 44) {
         const run = step2 - 10;
@@ -4540,15 +4802,16 @@ var require_draw = __commonJS({
         const x = right ? along : SCENE - 48 - along;
         const y = [112, 56, 0, 56, 112][lap % 5] - run % 2 * 3;
         for (let i = 0; i < 4; i++) c.rect(right ? x - 34 - i % 2 * 8 : x + 50 + i % 2 * 8, y + 12 + i * 9, 30, 2, i % 2 ? "#ffffff" : "#ffc98a");
-        drawSimba(c, x, y, 1, 1, { ...pose, step: 1 + run % 2 });
+        drawPet(state.id, c, x, y, 1, 1, { ...pose, step: 1 + run % 2 });
       } else {
-        drawSimba(c, 33, 2, 2.7, 2, { sleeping: true, awake: true, squash: step2 % 8 < 4 ? 0 : 1 });
+        drawPet(state.id, c, 33, 2, 2.7, 2, { sleeping: true, awake: true, squash: step2 % 8 < 4 ? 0 : 1 });
         c.art(HEART, 116, 34 - step2 % 6 * 3, PAL, 3);
         leaves();
       }
       return c;
     }
-    function drawBubble(want, frame2) {
+    function drawBubble(want, frame2, id) {
+      const { word, food } = THEMES[id];
       const c = new Canvas2(TILE2, TILE2, "#3d3a26");
       c.rect(3, 2, 42, 32, "#ffffff");
       c.rect(2, 3, 44, 30, "#ffffff");
@@ -4557,25 +4820,26 @@ var require_draw = __commonJS({
       c.rect(2, 38, 4, 2, "#ffffff");
       const bob = frame2 % 2;
       if (want === "love") c.art(HEART, 14, 7 + bob, PAL, 4);
-      else if (want === "dream" || want === "feed") c.art(FISH, 6, 9 + bob, FISH_PAL, 3);
+      else if (want === "dream" || want === "feed") food.art === FISH ? c.art(FISH, 6, 9 + bob, FISH_PAL, 3) : c.art(food.art, 12, 7 + bob, food.pal, 2);
       else if (want === "nap") {
         c.rect(8, 5, 32, 26, ICONS.nap.bg);
         c.art(ICONS.nap.art, 12, 8 + bob, PAL, 2);
       } else c.art(ICONS[want].art, 12, 7 + bob, { ...PAL, e: "#8f94b8" }, 2);
-      text(c, want === "dream" ? "ZZZ" : "MEOW", 28, 39, "#ffffff");
+      text(c, want === "dream" ? "ZZZ" : word, word.length > 4 ? 30 : 28, 39, "#ffffff");
       return c;
     }
-    function drawGame2(game2, best, frame2) {
+    function drawGame2(game2, best, frame2, id) {
+      const { food } = THEMES[id];
       const c = new Canvas2(SCENE, TILE2 * 2 + GAP, "#151a38");
       const laneX = (lane) => lane * (TILE2 + GAP);
       for (let i = 0; i < 14; i++) c.rect(i * 47 % SCENE, i * 29 % 100, 1, 1, "#4b5390");
       for (const { lane, y, kind } of game2.items) {
-        if (kind === "fish") c.art(FISH, laneX(lane) + 12, Math.round(y), FISH_PAL, 2);
+        if (kind === "fish") c.art(food.art, laneX(lane) + 12, Math.round(y) + food.y, food.pal, 2);
         else c.art(DROP, laneX(lane) + 16, Math.round(y), DROP_PAL, 2);
       }
       const looks = { yum: { eyes: "happy", mouth: "open" }, wet: { eyes: "cross", mouth: "frown", ears: "flat" } };
       const pose = { eyes: "open", mouth: "smile", tail: Math.floor(frame2 / 3) % 3, ...looks[game2.over ? game2.score ? "yum" : "wet" : game2.mood] };
-      drawSimba(c, laneX(game2.over ? 1 : game2.lane), 57, 1, 1, pose);
+      drawPet(id, c, laneX(game2.over ? 1 : game2.lane), 57, 1, 1, pose);
       if (game2.over) {
         text(c, "SCORE", 80, 6, "#ffffff", 2);
         text(c, String(game2.score), 80, 24, PAL.y, 3);
@@ -4596,7 +4860,16 @@ var require_draw = __commonJS({
       return c;
     }
     var sceneTile2 = (scene, index) => scene.crop(index % 3 * (TILE2 + GAP), Math.floor(index / 3) * (TILE2 + GAP), TILE2, TILE2);
-    module2.exports = { ROLES: ROLES2, TILE: TILE2, ZOOM_STEPS: ZOOM_STEPS2, drawStatsKey: drawStatsKey2, drawZoomies: drawZoomies2, drawGame: drawGame2, drawControl: drawControl2, drawTile: drawTile2, drawScene: drawScene2, sceneTile: sceneTile2 };
+    function drawSwitch2(id) {
+      const c = new Canvas2(TILE2, TILE2, "#23443f");
+      drawPet(id, c, 7, 1, 0.75, 1, { eyes: "open", mouth: "smile" });
+      const arrow = ["..y", ".yy", "yyy", ".yy", "..y"];
+      c.art(arrow, 1, 16, PAL);
+      c.art(arrow.map((row) => [...row].reverse().join("")), 44, 16, PAL);
+      text(c, nameOf(id).toUpperCase(), 24, 40, "#ffffff");
+      return c;
+    }
+    module2.exports = { drawSwitch: drawSwitch2, ROLES: ROLES2, TILE: TILE2, ZOOM_STEPS: ZOOM_STEPS2, drawStatsKey: drawStatsKey2, drawZoomies: drawZoomies2, drawGame: drawGame2, drawControl: drawControl2, drawTile: drawTile2, drawScene: drawScene2, sceneTile: sceneTile2 };
   }
 });
 
@@ -4659,6 +4932,7 @@ var require_layout = __commonJS({
 var require_save = __commonJS({
   "src/save.js"(exports2, module2) {
     var fs = require("node:fs");
+    var { openSave } = require_pets();
     var BACKUP_EVERY_MS = 60 * 6e4;
     var lastBackup = /* @__PURE__ */ new Map();
     function writeSafely(file, text) {
@@ -4674,9 +4948,7 @@ var require_save = __commonJS({
     }
     function read(file) {
       try {
-        const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-        const { food, updated, xp = 0 } = saved;
-        return [food, updated, xp].every(Number.isFinite) ? saved : null;
+        return openSave(JSON.parse(fs.readFileSync(file, "utf8")));
       } catch {
         return null;
       }
@@ -4690,13 +4962,13 @@ var require_save = __commonJS({
       }
       return read(`${file}.bak`);
     }
-    function keepCopy2(file, pet2, now = Date.now()) {
+    function keepCopy2(file, home2, now = Date.now()) {
       const copy = `${file.replace(/\.json$/, "")}-replaced-${now}.json`;
-      writeSafely(copy, JSON.stringify(pet2));
+      writeSafely(copy, JSON.stringify(home2));
       return copy;
     }
-    function writeSave2(file, pet2, now = Date.now(), backupNow = false) {
-      const text = JSON.stringify(pet2);
+    function writeSave2(file, home2, now = Date.now(), backupNow = false) {
+      const text = JSON.stringify(home2);
       try {
         writeSafely(file, text);
       } catch {
@@ -4719,42 +4991,48 @@ var require_transfer = __commonJS({
     var fs = require("node:fs");
     var os2 = require("node:os");
     var path2 = require("node:path");
-    var { newPet: newPet2, levelInfo: levelInfo2 } = require_pet();
+    var { newPet, levelInfo: levelInfo2 } = require_pet();
+    var { openSave, nameOf } = require_pets();
     var NEEDS = ["food", "fun", "energy", "clean"];
     var whole = (n) => Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-    var toFile = (pet2) => JSON.stringify({ type: "deck-pet", version: 1, pet: pet2 }, null, 2);
+    var toFile = ({ current: current2, pets: pets2 }) => JSON.stringify({ type: "deck-pet", version: 2, current: current2, pets: pets2 }, null, 2);
+    function cleanPet(from, now) {
+      if (![...NEEDS, "updated"].every((key) => Number.isFinite(from[key]))) return null;
+      if (from.xp !== void 0 && !(Number.isFinite(from.xp) && from.xp >= 0)) return null;
+      const pet2 = { ...newPet(now), asleep: from.asleep === true, xp: whole(from.xp), best: whole(from.best) };
+      for (const key of NEEDS) pet2[key] = Math.max(5, Math.min(100, from[key]));
+      pet2.updated = Math.min(now, Math.max(0, from.updated));
+      if (typeof from.xpDay === "string" && from.xpDay.length <= 10) Object.assign(pet2, { xpDay: from.xpDay, xpToday: whole(from.xpToday) });
+      return pet2;
+    }
     function fromFile2(text, now) {
       try {
         const data = JSON.parse(String(text).replace(/^\uFEFF/, ""));
-        const from = data.type === "deck-pet" ? data.pet : data;
-        if (![...NEEDS, "updated"].every((key) => Number.isFinite(from[key]))) return null;
-        if (from.xp !== void 0 && !(Number.isFinite(from.xp) && from.xp >= 0)) return null;
-        const pet2 = { ...newPet2(now), asleep: from.asleep === true, xp: whole(from.xp), best: whole(from.best) };
-        for (const key of NEEDS) pet2[key] = Math.max(5, Math.min(100, from[key]));
-        pet2.updated = Math.min(now, Math.max(0, from.updated));
-        if (typeof from.xpDay === "string" && from.xpDay.length <= 10) Object.assign(pet2, { xpDay: from.xpDay, xpToday: whole(from.xpToday) });
-        return pet2;
+        const home2 = openSave(data.type === "deck-pet" && data.version === 1 ? data.pet : data);
+        const pets2 = Object.entries(home2.pets).map(([id, pet2]) => [id, /^[a-z]{1,20}$/.test(id) ? cleanPet(pet2, now) : null]);
+        return pets2.length <= 50 && pets2.every(([, pet2]) => pet2) ? { current: home2.current, pets: Object.fromEntries(pets2) } : null;
       } catch {
         return null;
       }
     }
-    var describe2 = (pet2) => ({ level: levelInfo2(pet2.xp).level, xp: pet2.xp, best: pet2.best || 0 });
+    var describe2 = ({ pets: pets2 }, only = Object.keys(pets2)) => only.filter((id) => pets2[id]).map((id) => ({ name: nameOf(id), level: levelInfo2(pets2[id].xp || 0).level, xp: pets2[id].xp || 0, best: pets2[id].best || 0 }));
     function desktop() {
       if (process.env.DECKPET_EXPORT_DIR) return Promise.resolve(process.env.DECKPET_EXPORT_DIR);
       return new Promise((resolve) => {
-        execFile("powershell.exe", ["-NoProfile", "-Command", '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Environment]::GetFolderPath("Desktop")'], { windowsHide: true, timeout: 1e4 }, (error, out) => {
-          const found = error ? "" : out.trim();
+        execFile("powershell.exe", ["-NoProfile", "-Command", '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Environment]::GetFolderPath("Desktop")'], { windowsHide: true, timeout: 1e4 }, (error, out2) => {
+          const found = error ? "" : out2.trim();
           resolve(found && fs.existsSync(found) ? found : os2.homedir());
         });
       });
     }
-    async function exportPet2(pet2) {
+    async function exportPets2(home2) {
       const folder = await desktop();
-      const name = `simba-level-${describe2(pet2).level}`;
+      const [first, second] = describe2(home2);
+      const name = second ? "my-deck-pets" : `${first.name.toLowerCase()}-level-${first.level}`;
       for (let i = 1; i < 1e3; i++) {
         const file = path2.join(folder, `${name}${i > 1 ? `-${i}` : ""}.deckpet`);
         try {
-          fs.writeFileSync(file, toFile(pet2), { flag: "wx" });
+          fs.writeFileSync(file, toFile(home2), { flag: "wx" });
           return file;
         } catch (error) {
           if (error.code !== "EEXIST") throw error;
@@ -4762,7 +5040,7 @@ var require_transfer = __commonJS({
       }
       throw new Error("too many exports");
     }
-    module2.exports = { toFile, fromFile: fromFile2, describe: describe2, exportPet: exportPet2 };
+    module2.exports = { toFile, fromFile: fromFile2, describe: describe2, exportPets: exportPets2 };
   }
 });
 
@@ -4770,14 +5048,17 @@ var require_transfer = __commonJS({
 var os = require("node:os");
 var path = require("node:path");
 var WebSocket = require_ws();
-var { newPet, advance, act, finishGame, levelInfo, wants, mostNeeded, mood, isNight } = require_pet();
+var { advance, act, finishGame, levelInfo, wants, mostNeeded, mood, isNight } = require_pet();
 var { Canvas } = require_canvas();
-var { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, sceneTile } = require_draw();
+var { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, drawSwitch, sceneTile } = require_draw();
 var { newGame, step, move } = require_game();
 var { assignSlots } = require_layout();
 var { loadSave, writeSave, keepCopy } = require_save();
-var { fromFile, describe, exportPet } = require_transfer();
+var { fromFile, describe, exportPets } = require_transfer();
+var { PETS, isKnown, wake, moveIn, switchTo, nextPet, firstFree } = require_pets();
 var SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), ".deckpet.json");
+var SWITCH_ACTION = "com.soalverse.deckpet.switch";
+var SINGLE_ACTION = "com.soalverse.deckpet.single";
 var TICK_MS = 125;
 var IDLE_AFTER_MS = Number(process.env.DECKPET_IDLE_MS) || 45e3;
 var REACTION_FRAMES = 8;
@@ -4786,14 +5067,15 @@ var TALK_FRAMES = 14;
 var CATNIP_REST_MS = 5 * 6e4;
 var arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 var ws = new WebSocket(`ws://127.0.0.1:${arg("-port")}`);
-function load() {
-  const saved = loadSave(SAVE_FILE);
-  return saved ? { ...newPet(saved.updated), ...saved } : newPet(Date.now());
-}
-var save = () => writeSave(SAVE_FILE, pet);
-var pet = advance(load(), Date.now());
+var { current, pets } = moveIn(loadSave(SAVE_FILE), Date.now());
+var pet = pets[current];
+var home = () => ({ current, pets: { ...pets, [current]: pet }, out: out() });
+var save = () => writeSave(SAVE_FILE, home());
 var tiles = /* @__PURE__ */ new Map();
 var slots = /* @__PURE__ */ new Map();
+var switches = /* @__PURE__ */ new Set();
+var singles = /* @__PURE__ */ new Map();
+var minis = /* @__PURE__ */ new Map();
 var lastImage = /* @__PURE__ */ new Map();
 var frame = 0;
 var lastTouch = Date.now();
@@ -4807,6 +5089,30 @@ var zoomStart = 0;
 var gameOverAt = 0;
 var lastTick = Date.now();
 var ticks = 0;
+var out = () => [.../* @__PURE__ */ new Set([...tiles.size ? [current] : [], ...singles.values()])];
+var getPet = (id) => id === current ? pet : pets[id];
+function setPet(id, next) {
+  if (id === current) pet = next;
+  else pets = { ...pets, [id]: next };
+}
+function rearrange(change) {
+  const now = Date.now();
+  const before = out();
+  change();
+  const after = out();
+  const left = before.filter((id) => !after.includes(id));
+  const arrived = after.filter((id) => !before.includes(id));
+  for (const id of left) {
+    setPet(id, advance(getPet(id), now));
+    minis.delete(id);
+  }
+  for (const id of arrived) setPet(id, wake(getPet(id), now));
+  if (left.length || arrived.length) save();
+}
+function mini(id) {
+  if (!minis.has(id)) minis.set(id, { reaction: "hello", ends: frame + REACTION_FRAMES, level: levelInfo(getPet(id).xp).level, touched: Date.now() });
+  return minis.get(id);
+}
 function react(name) {
   reaction = name;
   reactionEnds = frame + REACTION_FRAMES;
@@ -4817,6 +5123,37 @@ function endGame() {
   game = null;
   react("hello");
   save();
+}
+function bringOut(next, now) {
+  ({ current, pets } = next);
+  pet = pets[current];
+  game = null;
+  statsOpen = false;
+  roamStart = 0;
+  zoomStart = 0;
+  shownLevel = levelInfo(pet.xp).level;
+  lastTouch = now;
+  react("hello");
+}
+function pressSwitch() {
+  const now = Date.now();
+  if (game) endGame();
+  bringOut(switchTo(home(), nextPet(current), now), now);
+  save();
+}
+function pressSingle(context) {
+  const now = Date.now();
+  const id = singles.get(context);
+  const result = act(advance(getPet(id), now), mostNeeded(getPet(id)));
+  setPet(id, result.pet);
+  Object.assign(mini(id), { reaction: result.reaction, ends: frame + REACTION_FRAMES, touched: now });
+  if (id === current) lastTouch = now;
+  save();
+}
+function chooseSingle(context, id) {
+  rearrange(() => singles.set(context, id));
+  minis.delete(id);
+  ws.send(JSON.stringify({ event: "setSettings", context, payload: { pet: id } }));
 }
 function pressInGame(slot) {
   if (game.over && Date.now() - gameOverAt < 1e3) return;
@@ -4902,12 +5239,16 @@ function press(context) {
   react(result.reaction);
   save();
 }
-async function answerPanel({ type, text } = {}) {
+async function answerPanel({ type, text, key, pet: chosen } = {}) {
   const now = Date.now();
-  if (type === "status") return { type: "status", pet: describe(pet) };
+  if (type === "choose" && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
+  if (type === "status" || type === "choose") {
+    const lives = singles.get(key);
+    return { type: "status", pets: describe(home(), lives && [lives]), ...lives && { lives, choices: PETS } };
+  }
   if (type === "export") {
     try {
-      return { type: "exported", file: await exportPet(advance(pet, now)) };
+      return { type: "exported", file: await exportPets(moveIn(home(), now)) };
     } catch {
       return { type: "failed", reason: "The file couldn't be saved. Is the drive full?" };
     }
@@ -4915,26 +5256,21 @@ async function answerPanel({ type, text } = {}) {
   if (type !== "check" && type !== "import") return null;
   const incoming = fromFile(text, now);
   if (!incoming) return { type: "failed", reason: "That file isn't a Deck Pet export, or it's damaged. Nothing was changed." };
-  if (type === "check") return { type: "checked", pet: describe(incoming), current: describe(pet) };
+  if (type === "check") return { type: "checked", pets: describe(incoming), replaced: describe(home(), Object.keys(incoming.pets)) };
   let kept;
   try {
-    kept = keepCopy(SAVE_FILE, pet, now);
+    kept = keepCopy(SAVE_FILE, home(), now);
   } catch {
-    return { type: "failed", reason: "Your current pet couldn't be backed up, so nothing was changed." };
+    return { type: "failed", reason: "Your current pets couldn't be backed up, so nothing was changed." };
   }
-  pet = advance(incoming, now);
-  writeSave(SAVE_FILE, pet, now, true);
-  game = null;
-  statsOpen = false;
-  roamStart = 0;
-  zoomStart = 0;
-  shownLevel = levelInfo(pet.xp).level;
-  lastTouch = now;
-  react("hello");
-  return { type: "imported", pet: describe(pet), kept };
+  bringOut(moveIn({ current: incoming.current, pets: { ...home().pets, ...incoming.pets } }, now), now);
+  for (const id of singles.values()) if (id !== current && incoming.pets[id]) setPet(id, wake(getPet(id), now));
+  minis.clear();
+  writeSave(SAVE_FILE, home(), now, true);
+  return { type: "imported", pets: describe(home()), kept };
 }
 function tick() {
-  if (!tiles.size || ws.readyState !== WebSocket.OPEN) return;
+  if (!(tiles.size || switches.size || singles.size) || ws.readyState !== WebSocket.OPEN) return;
   ticks++;
   const now = Date.now();
   if (game) {
@@ -4957,51 +5293,81 @@ function tick() {
   if (ticks % 2 === 0) frame++;
   draw();
 }
+function settle(pet2, touched, now) {
+  if (now - touched < IDLE_AFTER_MS) return pet2;
+  const night = isNight(new Date(now));
+  if (!pet2.asleep && (night || pet2.energy < 15)) return { ...advance(pet2, now), asleep: true };
+  if (pet2.asleep && !night && pet2.energy > 95) return { ...advance(pet2, now), asleep: false };
+  return pet2;
+}
+function drawSingle(id, now) {
+  const doing = mini(id);
+  if (!(tiles.size && id === current)) setPet(id, settle(getPet(id), doing.touched, now));
+  const pet2 = getPet(id);
+  if (doing.reaction && frame >= doing.ends) doing.reaction = null;
+  const { level } = levelInfo(pet2.xp);
+  if (level > doing.level) Object.assign(doing, { level, reaction: "levelup", ends: frame + PARTY_FRAMES });
+  return drawTile("pal", { id, pet: pet2, mood: mood(pet2), reaction: doing.reaction, dirty: pet2.clean < 35, level }, frame);
+}
 function draw() {
   const now = Date.now();
   if (frame % 240 === 0 && ticks % 2 === 0) {
-    pet = advance(pet, now);
+    for (const id of out()) setPet(id, advance(getPet(id), now));
     save();
   }
   if (reaction && frame >= reactionEnds) reaction = null;
-  const idle = now - lastTouch >= IDLE_AFTER_MS;
-  const night = isNight(new Date(now));
-  if (idle && !pet.asleep && (night || pet.energy < 15)) pet = { ...advance(pet, now), asleep: true };
-  else if (idle && pet.asleep && !night && pet.energy > 95) pet = { ...advance(pet, now), asleep: false };
+  if (tiles.size) pet = settle(pet, lastTouch, now);
   const { level } = levelInfo(pet.xp);
   if (level > shownLevel && !game) {
     shownLevel = level;
     reaction = "levelup";
     reactionEnds = frame + PARTY_FRAMES;
   }
-  const state = { pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, roaming: Boolean(roamStart), want: reaction === "talk" ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 6e4)) };
+  const state = { id: current, pet, mood: mood(pet), reaction, dirty: pet.clean < 35, level, roaming: Boolean(roamStart), want: reaction === "talk" ? wants(pet) : null, catnipWait: Math.max(0, Math.ceil(((pet.catnipAt || 0) + CATNIP_REST_MS - now) / 6e4)) };
   const bigScene = slots.size > 1 && (roamStart || reaction === "levelup");
   const zooming = zoomStart && slots.size > 1;
-  const scene = game ? drawGame(game, pet.best || 0, frame) : zooming ? drawZoomies(state, Math.floor((now - zoomStart) / TICK_MS)) : bigScene && drawScene(state, frame, roamStart ? Math.floor((now - roamStart) / TICK_MS) : 0);
+  const scene = game ? drawGame(game, pet.best || 0, frame, current) : zooming ? drawZoomies(state, Math.floor((now - zoomStart) / TICK_MS)) : bigScene && drawScene(state, frame, roamStart ? Math.floor((now - roamStart) / TICK_MS) : 0);
+  const show = (context, canvas) => {
+    const image = `data:image/png;base64,${canvas.png(3).toString("base64")}`;
+    if (lastImage.get(context) === image) return;
+    lastImage.set(context, image);
+    ws.send(JSON.stringify({ event: "setImage", context, payload: { target: 0, image } }));
+  };
+  for (const context of switches) show(context, drawSwitch(nextPet(current)));
+  if (ticks % 2 === 0) for (const [context, id] of singles) show(context, drawSingle(id, now));
   for (const [context, slot] of slots) {
     let canvas;
     if (game && slot > 5) canvas = controls()[slot - 6] ? drawControl(controls()[slot - 6]) : new Canvas(TILE, TILE);
-    else if (statsOpen && !scene) canvas = drawStatsKey(slot, pet);
+    else if (statsOpen && !scene) canvas = drawStatsKey(slot, pet, current);
     else canvas = scene ? sceneTile(scene, slot) : drawTile(ROLES[slot], state, frame);
-    const image = `data:image/png;base64,${canvas.png(3).toString("base64")}`;
-    if (lastImage.get(context) === image) continue;
-    lastImage.set(context, image);
-    ws.send(JSON.stringify({ event: "setImage", context, payload: { target: 0, image } }));
+    show(context, canvas);
   }
 }
 ws.on("open", () => ws.send(JSON.stringify({ event: arg("-registerEvent"), uuid: arg("-pluginUUID") })));
 ws.on("message", (raw) => {
   const { event, action, context, payload } = JSON.parse(raw.toString());
   if (event === "willAppear") {
-    tiles.set(context, payload?.coordinates);
+    if (action === SWITCH_ACTION) switches.add(context);
+    else if (action === SINGLE_ACTION) {
+      const lives = payload?.settings?.pet;
+      if (isKnown(lives)) rearrange(() => singles.set(context, lives));
+      else if (!singles.has(context)) chooseSingle(context, firstFree(out()));
+    } else rearrange(() => tiles.set(context, payload?.coordinates));
     lastImage.delete(context);
     slots = assignSlots(tiles);
   } else if (event === "willDisappear") {
-    tiles.delete(context);
+    switches.delete(context);
+    rearrange(() => {
+      tiles.delete(context);
+      singles.delete(context);
+    });
     lastImage.delete(context);
     slots = assignSlots(tiles);
-  } else if (event === "keyDown") press(context);
-  else if (event === "sendToPlugin") {
+  } else if (event === "keyDown") {
+    if (switches.has(context)) pressSwitch();
+    else if (singles.has(context)) pressSingle(context);
+    else press(context);
+  } else if (event === "sendToPlugin") {
     answerPanel(payload).then((reply) => reply && ws.send(JSON.stringify({ event: "sendToPropertyInspector", action, context, payload: reply })));
   }
 });

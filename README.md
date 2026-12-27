@@ -1,8 +1,8 @@
 # Deck Pet
 
-A pixel cat named Simba who lives on nine keys of your **fifine AmpliGame D6**. Feed him, wash him, play a fishing game with him, and level him up over a year.
+Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the dog, Charlie the bunny and Fred the turtle. Feed them, wash them, play a catching game with them, and level each one up over a year.
 
-![Simba's buttons, his speech bubble, the stats screen, the fish game, roam mode and catnip](docs/preview.png)
+![The buttons for Simba, Cleo, Charlie and Fred, then the stats screen, the catching game, roam mode and a berry frenzy](docs/preview.png)
 
 ## Compatibility
 
@@ -18,21 +18,36 @@ A pixel cat named Simba who lives on nine keys of your **fifine AmpliGame D6**. 
 2. Press `Win + R`, paste `%APPDATA%\HotSpot\StreamDock\plugins` and press Enter.
 3. Copy the `com.soalverse.deckpet.sdPlugin` folder into the folder that opens.
 4. Fully quit fifine Control Deck from its icon near the clock, then open it again.
-5. Drag **Deck Pet** onto a 3x3 block of keys. Each key works out its own job from where it sits.
+5. In the list of actions, open **Deck Pet** and drag what you like onto your keys. Your existing keys stay as they are.
 
-**Updating:** quit Control Deck, copy the new folder over the old one, and open it again. Simba keeps his level.
+| Action | What it does |
+|---|---|
+| **Deck Pet (3x3)** | The full pet. Drag it onto each key of a 3x3 block; each key works out its own job from where it sits. |
+| **Deck Pet (1 key)** | A mini pet. Each press gives it whatever it needs most. Click the key in Control Deck to choose who lives there. |
+| **Switch Pet** | Optional. Swaps the 3x3 pet for the next one, and shows who that is. |
 
-Your existing layout stays as it is. Short on space? Put Deck Pet on a single key for a mini Simba. Each press gives him whatever he needs most.
+**Updating:** quit Control Deck, copy the new folder over the old one, and open it again. Your pets keep their levels.
 
-## The keys
+## The pets
+
+| Pet | Goes wild for | Says |
+|---|---|---|
+| **Simba** the cat | Catnip | MEOW |
+| **Cleo** the dog | A bone | WOOF |
+| **Charlie** the bunny | A carrot | SQUEAK |
+| **Fred** the turtle | A strawberry | BLUB |
+
+Every pet has its own level, needs and best score. You can keep just one, swap between them, or put all four on keys of their own and level them together. Pets that aren't on the keys in front of you are paused, so they don't get hungry. If the same pet is on the 3x3 keys and on its own key, it's still one pet with one level.
+
+## The 3x3 keys
 
 | | | |
 |---|---|---|
-| **Feed**: a full meal | **Treat**: a little food and fun, a little messy | **Catnip**: zoomies, then a 5 minute rest |
-| **Wash**: squeaky clean | **Simba**: press him to pet him | **Game**: Fish Catch |
-| **Nap**: sleep or wake up | **Stats**: roam mode, press again for the stats screen | **Talk**: he asks for what he wants, and that key flashes gold |
+| **Feed**: a full meal | **Treat**: a little food and fun, a little messy | **Catnip**, or your pet's own favourite: zoomies, then a 5 minute rest |
+| **Wash**: squeaky clean | **Your pet**: press to pet | **Game**: a catching game |
+| **Nap**: sleep or wake up | **Stats**: roam mode, press again for the stats screen | **Talk**: your pet asks for what it wants, and that key flashes gold |
 
-He eats ten times in a row before he refuses. A two minute break, or doing something else with him, resets that.
+A pet eats ten times in a row before it refuses. A two minute break, or doing something else together, resets that.
 
 ## What the stat bars mean
 
@@ -40,20 +55,20 @@ The Stats key shows four bars, from top to bottom:
 
 | Bar | Need | Goes up with | Goes down |
 |---|---|---|---|
-| 🟥 Red | **Food**: how full he is | Feed, Treat | Over time, and a little when he plays |
-| 🟨 Yellow | **Fun**: how entertained he is | Petting, Game, Treat, Catnip | Over time |
-| 🟩 Green | **Energy**: how rested he is | Nap | While he's awake, and when he plays or has catnip |
-| 🟦 Blue | **Clean**: how clean he is | Wash | Over time, and a little with each treat |
+| 🟥 Red | **Food**: how full your pet is | Feed, Treat | Over time, and a little when it plays |
+| 🟨 Yellow | **Fun**: how entertained it is | Petting, Game, Treat, its favourite | Over time |
+| 🟩 Green | **Energy**: how rested it is | Nap | While it's awake, and when it plays or has its favourite |
+| 🟦 Blue | **Clean**: how clean it is | Wash | Over time, and a little with each treat |
 
-Under them is his level, with a thin gold bar for progress to the next one. A gold star means he has earned all of today's XP.
+Under them is your pet's level, with a thin gold bar for progress to the next one. A gold star means it has earned all of today's XP.
 
-For the same bars with names, press **Stats** twice. That screen also shows today's XP, his next unlock and your best fish score.
+For the same bars with names, press **Stats** twice. That screen also shows today's XP, the next unlock and your best game score.
 
-Simba can get hungry and grumpy, but he never dies or loses a level.
+Pets can get hungry and grumpy, but they never die or lose a level.
 
 ## Levels
 
-Looking after him earns up to 30 XP a day, so level 10 takes a full year of daily care.
+Looking after a pet earns it up to 30 XP a day, so level 10 takes a full year of daily care. Each pet has its own daily 30.
 
 | Level | Unlocks | With full care every day |
 |---|---|---|
@@ -61,21 +76,21 @@ Looking after him earns up to 30 XP a day, so level 10 takes a full year of dail
 | 4 | A butterfly | about 7 weeks |
 | 6 | Glowing paw prints in roam mode | about 4 months |
 | 8 | A golden glow | about 7½ months |
-| 10 | A kitten companion | 1 year |
+| 10 | A baby companion: a kitten, puppy, baby bunny or baby turtle | 1 year |
 
-His progress saves by itself and survives a restart. A backup copy covers a damaged save.
+Progress saves by itself and survives a restart. A backup copy covers a damaged save.
 
 ## Moving to another computer
 
-1. On the old computer, open Control Deck and click any Deck Pet key. In the options below the keys, click **Export pet**. A file like `simba-level-3.deckpet` appears on your Desktop.
+1. On the old computer, open Control Deck and click any Deck Pet key. In the options below the keys, click **Export pets**. A file like `simba-level-3.deckpet`, or `my-deck-pets.deckpet` if you have several, appears on your Desktop.
 2. Take that file to the new computer and [install Deck Pet](#install) there.
-3. Click any Deck Pet key in Control Deck, click **Import pet** and choose the file.
+3. Click any Deck Pet key in Control Deck, click **Import pets** and choose the file.
 
-You'll see who's coming in before anything is replaced, and a copy of the pet that was there is kept. An export is also a good backup.
+You'll see who's coming in before anything is replaced, and a copy of the pets that were there is kept. An export is also a good backup.
 
-## Fish Catch
+## The catching game
 
-The top six keys are the screen and the bottom row is **Left**, **Quit** and **Right**. Catch the fish and dodge the water. You have three lives, and it keeps getting faster.
+The top six keys are the screen and the bottom row is **Left**, **Quit** and **Right**. Catch the snacks (fish for Simba, bones for Cleo, carrots for Charlie, strawberries for Fred) and dodge the water. You have three lives, and it keeps getting faster.
 
 ## Build it yourself
 

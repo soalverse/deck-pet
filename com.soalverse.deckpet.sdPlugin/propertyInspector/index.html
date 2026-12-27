@@ -6,51 +6,61 @@
 <style>
   body { margin: 10px 12px; font: 13px/1.45 sans-serif; color: #ddd; background: transparent; }
   p { margin: 0 0 8px; }
+  select { padding: 4px 8px; font: inherit; color: #eee; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 6px; }
   button { margin: 0 6px 8px 0; padding: 6px 14px; font: inherit; color: #eee; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 6px; cursor: pointer; }
   button:hover { background: #484848; }
-  button:focus-visible { outline: 2px solid #ffd35c; }
+  button:focus-visible, select:focus-visible { outline: 2px solid #ffd35c; }
   button.main { color: #241a05; background: #ffd35c; border-color: #ffd35c; }
   #message { min-height: 1.4em; overflow-wrap: anywhere; }
   .bad { color: #ff9c9c; }
 </style>
 </head>
 <body>
-<p id="now">Moving to another computer? Take Simba with you.</p>
+<p id="who" hidden><label>Pet on this key: <select id="pet"></select></label></p>
+<p id="now">Moving to another computer? Take your pet with you.</p>
 <div id="actions">
-  <button id="export">Export pet</button>
-  <button id="import">Import pet</button>
+  <button id="export">Export pets</button>
+  <button id="import">Import pets</button>
   <input id="file" type="file" accept=".deckpet,.json" hidden>
 </div>
 <div id="confirm" hidden>
   <p id="question"></p>
-  <button id="yes" class="main">Replace my pet</button>
+  <button id="yes" class="main">Bring in</button>
   <button id="no">Cancel</button>
 </div>
 <p id="message" role="status"></p>
 <script>
   const $ = (id) => document.getElementById(id);
   const say = (text, bad) => { $('message').textContent = text; $('message').className = bad ? 'bad' : ''; };
-  const ask = (show) => { $('confirm').hidden = !show; $('actions').hidden = $('now').hidden = $('message').hidden = show; };
-  const about = (pet) => `level ${pet.level}, ${pet.xp} XP, best fish score ${pet.best}`;
+  const ask = (show) => { $('confirm').hidden = !show; $('actions').hidden = $('now').hidden = $('message').hidden = show; if (show || $('pet').options.length) $('who').hidden = show; };
+  const about = (pets) => pets.map((pet) => `${pet.name}: level ${pet.level}, ${pet.xp} XP, best game score ${pet.best}`).join('. ');
+  const brief = (pets) => pets.map((pet) => `${pet.name} (level ${pet.level}, ${pet.xp} XP)`).join(' and ');
   let send = () => {};
+  let key = '';
   let text = '';
 
   const replies = {
-    status: ({ pet }) => { $('now').textContent = `Simba is ${about(pet)}.`; },
+    status: ({ pets, lives, choices }) => {
+      $('now').textContent = `${about(pets)}.`;
+      if (!lives) return;
+      $('pet').replaceChildren(...choices.map(({ id, name }) => new Option(name, id, false, id === lives)));
+      $('who').hidden = false;
+    },
     exported: ({ file }) => say(`Saved to ${file}`),
-    checked: ({ pet, current }) => {
+    checked: ({ pets, replaced }) => {
       say('');
-      $('question').textContent = `Replace your level ${current.level} pet (${current.xp} XP) with this level ${pet.level} one (${pet.xp} XP, best fish score ${pet.best})? A copy of yours is kept.`;
+      $('question').textContent = `Bring in ${brief(pets)}?${replaced.length ? ` This replaces your ${brief(replaced)}. A copy is kept.` : ''}`;
       ask(true);
     },
-    imported: ({ pet, kept }) => {
+    imported: ({ kept }) => {
       ask(false);
-      $('now').textContent = `Simba is ${about(pet)}.`;
-      say(`Welcome home, Simba! Your previous pet was saved to ${kept}`);
+      send({ type: 'status', key });
+      say(`Welcome home! A copy from before was saved to ${kept}`);
     },
     failed: ({ reason }) => { ask(false); say(reason, true); },
   };
 
+  $('pet').onchange = () => { say(''); send({ type: 'choose', key, pet: $('pet').value }); };
   $('export').onclick = () => { say('Saving...'); send({ type: 'export' }); };
   $('import').onclick = () => { say(''); $('file').value = ''; $('file').click(); };
   $('no').onclick = () => { ask(false); say('Nothing was changed.'); };
@@ -65,13 +75,14 @@
 
   // Called by the deck software when the settings panel opens.
   function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
-    const { action } = JSON.parse(actionInfo);
+    const { action, context } = JSON.parse(actionInfo);
+    key = context;
     const ws = new WebSocket('ws://127.0.0.1:' + port);
     send = (payload) => {
       if (ws.readyState === 1) ws.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload }));
       else say('Lost touch with Control Deck. Click the key again.', true);
     };
-    ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({ type: 'status' }); };
+    ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({ type: 'status', key }); };
     ws.onmessage = ({ data }) => {
       const { event, payload } = JSON.parse(data);
       if (event === 'sendToPropertyInspector' && payload && Object.hasOwn(replies, payload.type)) replies[payload.type](payload);
