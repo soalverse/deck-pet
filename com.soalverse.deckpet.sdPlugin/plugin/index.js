@@ -3870,6 +3870,7 @@ var require_pet = __commonJS({
       }
       return next;
     }
+    var restUntil = (pet2, now) => ({ ...pet2, energy: pet2.asleep ? advance2(pet2, now).energy : pet2.energy, updated: now });
     var isNight2 = (date) => date.getHours() >= 22 || date.getHours() < 7;
     function mood2(pet2) {
       if (pet2.asleep) return "asleep";
@@ -3934,7 +3935,7 @@ var require_pet = __commonJS({
       return { pet: gainXp(next, earnedXp(pet2, next, action)), reaction: action };
     }
     var finishGame2 = (pet2, score) => gainXp({ ...pet2, fun: clamp(pet2.fun + Math.min(40, 5 + score * 2)), best: Math.max(pet2.best || 0, score) }, score);
-    module2.exports = { newPet, advance: advance2, act: act2, finishGame: finishGame2, levelInfo: levelInfo2, xpToday, fullDay, DAILY_XP, wants: wants2, mostNeeded: mostNeeded2, mood: mood2, isNight: isNight2 };
+    module2.exports = { newPet, advance: advance2, restUntil, act: act2, finishGame: finishGame2, levelInfo: levelInfo2, xpToday, fullDay, DAILY_XP, wants: wants2, mostNeeded: mostNeeded2, mood: mood2, isNight: isNight2 };
   }
 });
 
@@ -4374,7 +4375,7 @@ var require_draw_pet = __commonJS({
 // src/pets.js
 var require_pets = __commonJS({
   "src/pets.js"(exports2, module2) {
-    var { newPet, advance: advance2 } = require_pet();
+    var { newPet, advance: advance2, restUntil } = require_pet();
     var PETS2 = [{ id: "cat", name: "Simba" }, { id: "dog", name: "Cleo" }, { id: "bunny", name: "Charlie" }, { id: "turtle", name: "Fred" }];
     var isPet = (saved) => {
       const { food, updated, xp = 0 } = saved || {};
@@ -4388,7 +4389,7 @@ var require_pets = __commonJS({
     }
     var isKnown2 = (id) => PETS2.some((pet2) => pet2.id === id);
     var onShow = ({ current: current2, out: out2 = [current2] }) => out2.filter(isKnown2);
-    var wake2 = (pet2, now) => ({ ...newPet(now), ...pet2, updated: now });
+    var wake2 = (pet2, now) => restUntil({ ...newPet(now), ...pet2 }, now);
     function moveIn2(home2, now) {
       const pets2 = { ...home2?.pets };
       const out2 = home2 ? onShow(home2).filter((id) => pets2[id]) : [];

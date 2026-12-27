@@ -15,6 +15,9 @@ function advance(pet, now) {
   return next;
 }
 
+// Time away: a sleeping pet keeps resting, and nothing else changes.
+const restUntil = (pet, now) => ({ ...pet, energy: pet.asleep ? advance(pet, now).energy : pet.energy, updated: now });
+
 const isNight = (date) => date.getHours() >= 22 || date.getHours() < 7;
 
 function mood(pet) {
@@ -93,4 +96,4 @@ function act(before, action) {
 // A finished game cheers him up, more so for a good score.
 const finishGame = (pet, score) => gainXp({ ...pet, fun: clamp(pet.fun + Math.min(40, 5 + score * 2)), best: Math.max(pet.best || 0, score) }, score);
 
-module.exports = { newPet, advance, act, finishGame, levelInfo, xpToday, fullDay, DAILY_XP, wants, mostNeeded, mood, isNight };
+module.exports = { newPet, advance, restUntil, act, finishGame, levelInfo, xpToday, fullDay, DAILY_XP, wants, mostNeeded, mood, isNight };

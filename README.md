@@ -37,7 +37,7 @@ Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the do
 | **Charlie** the bunny | A carrot | SQUEAK |
 | **Fred** the turtle | A strawberry | BLUB |
 
-Every pet has its own level, needs and best score. You can keep just one, swap between them, or put all four on keys of their own and level them together. Pets that aren't on the keys in front of you are paused, so they don't get hungry. If the same pet is on the 3x3 keys and on its own key, it's still one pet with one level.
+Every pet has its own level, needs and best score. You can keep just one, swap between them, or put all four on keys of their own and level them together. Pets that aren't on the keys in front of you are paused, so they don't get hungry. A pet that's asleep keeps resting while it's away. If the same pet is on the 3x3 keys and on its own key, it's still one pet with one level.
 
 ## The 3x3 keys
 

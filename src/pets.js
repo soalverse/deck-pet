@@ -1,6 +1,6 @@
 // Every pet has its own level and needs. Time only passes for pets that are out on the deck; the rest are paused.
 // current is the pet on the 3x3 keys. out lists every pet on show, one-key pets included.
-const { newPet, advance } = require('./pet');
+const { newPet, advance, restUntil } = require('./pet');
 
 const PETS = [{ id: 'cat', name: 'Simba' }, { id: 'dog', name: 'Cleo' }, { id: 'bunny', name: 'Charlie' }, { id: 'turtle', name: 'Fred' }];
 const isPet = (saved) => {
@@ -18,8 +18,8 @@ function openSave(data) {
 
 const isKnown = (id) => PETS.some((pet) => pet.id === id);
 const onShow = ({ current, out = [current] }) => out.filter(isKnown);
-// A pet carries on from where it was paused.
-const wake = (pet, now) => ({ ...newPet(now), ...pet, updated: now });
+// A pet carries on from where it was paused, more rested if it was asleep.
+const wake = (pet, now) => restUntil({ ...newPet(now), ...pet }, now);
 
 // Fills in whatever is missing, and lets time pass for the pets that were out.
 function moveIn(home, now) {
@@ -38,7 +38,7 @@ function switchTo(home, id, now) {
   return { current: id, pets: { ...pets, [id]: wake(pets[id], now) } };
 }
 
-// Just one pet, to export by itself. A paused pet stays as it was, however long ago that is.
+// Just one pet, to export by itself. A paused pet stays as it was, apart from any rest it got.
 function onlyPet(home, id, now) {
   const pet = moveIn(home, now).pets[id];
   return { current: id, pets: { [id]: onShow(home).includes(id) ? pet : wake(pet, now) } };

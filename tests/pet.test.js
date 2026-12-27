@@ -208,3 +208,14 @@ test('one pet can be exported by itself, and a paused one is not starving when i
   assert.deepStrictEqual(Object.keys(file.pets), ['dog']);
   assert.deepStrictEqual([file.current, file.pets.dog.xp, moveIn(file, now).pets.dog.food], ['dog', 700, 80]);
 });
+
+test('a sleeping pet keeps resting while another is out, and nothing else changes', () => {
+  const hour = 3600000;
+  const cat = { ...newPet(0), energy: 40, asleep: true, xp: 44 };
+  const out = switchTo({ current: 'cat', pets: { cat } }, 'dog', hour); // an hour asleep on the deck, then two away
+  const back = switchTo(out, 'cat', 3 * hour).pets.cat;
+  assert.deepStrictEqual([back.energy, back.food, back.fun, back.clean, back.xp, back.asleep], [100, 72, 74, 86, 44, true]);
+  const awake = switchTo(switchTo({ current: 'cat', pets: { cat: { ...cat, asleep: false } } }, 'dog', 0), 'cat', 3 * hour).pets.cat;
+  assert.strictEqual(awake.energy, 40);
+  assert.strictEqual(switchTo(out, 'cat', hour - 1000).pets.cat.energy, 65); // a clock set back takes nothing away
+});

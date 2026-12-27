@@ -43,7 +43,7 @@
   "Description": "Pixel pets that live on your deck",
   "Category": "Deck Pet",
   "CategoryIcon": "static/icon.png",
-  "Version": "0.3.1",
+  "Version": "0.3.2",
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
   "Software": { "MinimumVersion": "3.10.188.226" },
   "Nodejs": { "Version": "20" }
