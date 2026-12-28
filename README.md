@@ -133,6 +133,12 @@ It starts easy and keeps getting harder:
 
 Letting water go by is never a miss.
 
+## Help and support
+
+If something breaks, or you have an idea, email [help@soalverse.com](mailto:help@soalverse.com) or [open an issue](https://github.com/soalverse/deck-pet/issues).
+
+Deck Pet is free. If you'd like to buy me a coffee, there's a [Ko-fi](https://ko-fi.com/soalverse).
+
 ## More D6 plugins
 
 See all my plugins for the fifine AmpliGame D6 in one place: **[fifine-d6-plugins](https://github.com/soalverse/fifine-d6-plugins)**.
