@@ -68,7 +68,7 @@ async function deck(t, actions, { broken } = {}) {
     if (event === 'sendToPropertyInspector') d.replies.push(payload);
     if (event === 'setSettings') { const now = d.layout(); if (now.Actions[context]) { now.Actions[context].Settings = payload; fs.writeFileSync(file, JSON.stringify(now)); } } // as Control Deck does
   }); }));
-  d.child = spawn(process.env.DECKPET_NODE || process.execPath, [PLUGIN, '-port', String(server.address().port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', JSON.stringify({ devices: [{ size: SIZE }] })], { env: { ...process.env, DECKPET_SAVE: path.join(dir, 'save.json'), DECKPET_LAYOUTS: path.join(dir, 'profiles'), DECKPET_APP: JSON.stringify({ pid: app.pid, file: appFile }), DECKPET_MUSIC: path.join(__dirname, 'none.js') }, stdio: ['ignore', 'ignore', 'pipe'] });
+  d.child = spawn(process.env.DECKPET_NODE || process.execPath, [PLUGIN, '-port', String(server.address().port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', JSON.stringify({ devices: [{ size: SIZE }] })], { env: { ...process.env, DECKPET_SAVE: path.join(dir, 'save.json'), DECKPET_LAYOUTS: path.join(dir, 'profiles'), DECK_APP: JSON.stringify({ pid: app.pid, file: appFile }), DECKPET_MUSIC: path.join(__dirname, 'none.js') }, stdio: ['ignore', 'ignore', 'pipe'] });
   d.child.stderr.on('data', (text) => { d.errors += text; });
   d.ask = (type, key) => d.ws.send(JSON.stringify({ event: 'sendToPlugin', action: TILE, context: 'panel', payload: { type, key } }));
   d.until = async (check, what, ms = 12000) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (check()) return; } catch {} await sleep(50); } assert.fail(`never happened: ${what} ${JSON.stringify(d.replies)} ${d.errors}`); };

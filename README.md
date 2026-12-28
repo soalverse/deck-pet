@@ -26,7 +26,15 @@ A free virtual pet plugin for the **fifine D6** (fifine AmpliGame D6). Pixel pet
 | **Deck Pet (1 key)** | A mini pet. Each press gives it whatever it needs most. Click the key in Control Deck to choose who lives there. |
 | **Switch Pet** | Optional. Swaps the 3x3 pet for the next one, and shows who that is. |
 
-**Updating:** quit Control Deck, copy the new folder over the old one, and open it again. Your pets keep their levels.
+## Updating
+
+Click any Deck Pet key in Control Deck. The bottom of the options shows your version, and an **Update** button when there's a newer one. Control Deck closes for about 10 seconds and opens again with the new version. Your keys stay where they are and your pets keep their levels. A copy of your pets from just before is saved as `.deckpet-before-update.json` in your user folder.
+
+The new version is checked before anything changes. If it doesn't start, your old one is put back by itself.
+
+**Have a version older than 0.7.0?** It doesn't have the button yet, so update by hand this once: quit Control Deck, copy the new folder over the old one, and open it again.
+
+To look for a new version, the plugin asks GitHub when you open the options. It doesn't send anything about you or your deck.
 
 ## Placing the 3x3 pet
 

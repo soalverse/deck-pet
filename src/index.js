@@ -6,11 +6,12 @@ const { Canvas } = require('./canvas');
 const { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, drawSwitch, sceneTile } = require('./draw');
 const { newGame, step, move } = require('./game');
 const { assignSlots } = require('./layout');
-const { loadSave, writeSave, keepCopy } = require('./save');
+const { loadSave, writeSave, writeSafely, keepCopy } = require('./save');
 const { fromFile, describe, exportPets } = require('./transfer');
 const { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require('./pets');
 const { music, listen } = require('./music');
 const { offer, fillAround } = require('./fill');
+const { updater } = require('./update');
 
 const SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), '.deckpet.json');
 const SWITCH_ACTION = 'com.soalverse.deckpet.switch';
@@ -31,6 +32,7 @@ let mayDance = saved?.dance !== false; // can be switched off in the options
 let pet = pets[current];
 const home = () => ({ current, pets: { ...pets, [current]: pet }, out: out(), ...(!mayDance && { dance: false }) });
 const save = () => writeSave(SAVE_FILE, home());
+const updates = updater('soalverse/deck-pet', () => writeSafely(path.join(path.dirname(SAVE_FILE), '.deckpet-before-update.json'), JSON.stringify(home())));
 
 const tiles = new Map(); // context -> { column, row }
 let filling = false; // adding the rest of the 3x3 keys
@@ -213,6 +215,7 @@ async function fillIn(key) {
 }
 
 async function answerPanel({ type, text, key, pet: chosen, on } = {}) {
+  if (type?.startsWith?.('update-')) return updates.answer(type);
   const now = Date.now();
   if (type === 'dance' && typeof on === 'boolean') { mayDance = on; save(); listen(on && out().length > 0, true); }
   if (type === 'choose' && singles.has(key) && isKnown(chosen)) chooseSingle(key, chosen);
@@ -310,7 +313,7 @@ function draw() {
   }
 }
 
-ws.on('open', () => ws.send(JSON.stringify({ event: arg('-registerEvent'), uuid: arg('-pluginUUID') })));
+ws.on('open', () => { ws.send(JSON.stringify({ event: arg('-registerEvent'), uuid: arg('-pluginUUID') })); updates.started(); });
 ws.on('message', (raw) => {
   const { event, action, context, payload } = JSON.parse(raw.toString());
   if (event === 'willAppear') {

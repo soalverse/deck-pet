@@ -40,6 +40,7 @@
   <button id="no">Cancel</button>
 </div>
 <p id="message" role="status"></p>
+<script src="update.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const say = (text, bad) => { $('message').textContent = text; $('message').className = bad ? 'bad' : ''; };
@@ -113,10 +114,12 @@
       if (ws.readyState === 1) ws.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload }));
       else say('Lost touch with Control Deck. Click the key again.', true);
     };
-    ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({ type: 'status', key }); };
+    ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({ type: 'status', key }); updated = showUpdates(send); };
+    let updated = () => {};
     ws.onmessage = ({ data }) => {
       const { event, payload } = JSON.parse(data);
       if (event === 'sendToPropertyInspector' && payload && Object.hasOwn(replies, payload.type)) replies[payload.type](payload);
+      else if (event === 'sendToPropertyInspector' && payload) updated(payload);
     };
   }
 </script>

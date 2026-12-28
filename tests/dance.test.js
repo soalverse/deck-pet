@@ -35,7 +35,7 @@ const PLUGIN = path.join(__dirname, '..', 'com.soalverse.deckpet.sdPlugin', 'plu
 async function deck(t, world, { save, env } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deckpet-'));
   const [file, saveFile] = [path.join(dir, 'world.json'), path.join(dir, 'save.json')];
-  const set = (now) => { fs.writeFileSync(`${file}.t`, JSON.stringify(now)); fs.renameSync(`${file}.t`, file); };
+  const set = (now) => { fs.writeFileSync(`${file}.t`, JSON.stringify(now)); for (let i = 0; ; i++) try { fs.renameSync(`${file}.t`, file); return; } catch (error) { if (i > 200) throw error; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); } }; // it can be locked for a moment while it's being read
   set(world);
   if (save) fs.writeFileSync(saveFile, JSON.stringify(save));
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });

@@ -5038,7 +5038,7 @@ var require_save = __commonJS({
     var { openSave } = require_pets();
     var BACKUP_EVERY_MS = 60 * 6e4;
     var lastBackup = /* @__PURE__ */ new Map();
-    function writeSafely(file, text) {
+    function writeSafely2(file, text) {
       const temp = `${file}.tmp`;
       const handle = fs.openSync(temp, "w");
       try {
@@ -5067,23 +5067,23 @@ var require_save = __commonJS({
     }
     function keepCopy2(file, home2, now = Date.now()) {
       const copy = `${file.replace(/\.json$/, "")}-replaced-${now}.json`;
-      writeSafely(copy, JSON.stringify(home2));
+      writeSafely2(copy, JSON.stringify(home2));
       return copy;
     }
     function writeSave2(file, home2, now = Date.now(), backupNow = false) {
       const text = JSON.stringify(home2);
       try {
-        writeSafely(file, text);
+        writeSafely2(file, text);
       } catch {
       }
       if (!backupNow && now - (lastBackup.get(file) || 0) < BACKUP_EVERY_MS) return;
       try {
-        writeSafely(`${file}.bak`, text);
+        writeSafely2(`${file}.bak`, text);
         lastBackup.set(file, now);
       } catch {
       }
     }
-    module2.exports = { loadSave: loadSave2, writeSave: writeSave2, writeSafely, keepCopy: keepCopy2 };
+    module2.exports = { loadSave: loadSave2, writeSave: writeSave2, writeSafely: writeSafely2, keepCopy: keepCopy2 };
   }
 });
 
@@ -5238,13 +5238,147 @@ var require_music = __commonJS({
   }
 });
 
-// src/fill.js
-var require_fill = __commonJS({
-  "src/fill.js"(exports2, module2) {
+// src/update.js
+var require_update = __commonJS({
+  "src/update.js"(exports2, module2) {
     var { execFile, spawn } = require("node:child_process");
     var crypto = require("node:crypto");
     var fs = require("node:fs");
     var path2 = require("node:path");
+    var FOLDER = path2.join(__dirname, "..");
+    var WORK = path2.join(FOLDER, "..", "..", "soalverse-updates", path2.basename(FOLDER));
+    var LOOK_AGAIN_MS = 30 * 6e4;
+    var MAX_BYTES = 2e7;
+    var BY_HAND = "Nothing was changed. You can still download it from GitHub.";
+    var readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+    var parts = (version) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version || "")?.slice(1).map(Number);
+    function isNewer(version, than) {
+      const [a, b] = [parts(version), parts(than)];
+      const at = a && b ? a.findIndex((n, i) => n !== b[i]) : -1;
+      return at >= 0 && a[at] > b[at];
+    }
+    function deckApp() {
+      if (process.env.DECK_APP) return Promise.resolve(JSON.parse(process.env.DECK_APP));
+      return new Promise((resolve) => {
+        execFile("powershell.exe", ["-NoProfile", "-Command", `[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process -Id ${process.ppid}).Path`], { windowsHide: true, timeout: 1e4 }, (error, out2) => {
+          const file = error ? "" : out2.trim();
+          const owns = file && process.execPath.toLowerCase().startsWith(`${path2.dirname(file).toLowerCase()}${path2.sep}`);
+          resolve(owns ? { pid: process.ppid, file } : null);
+        });
+      });
+    }
+    async function newest(repo) {
+      const api = process.env.DECK_UPDATE_API || "https://api.github.com";
+      const from = process.env.DECK_UPDATE_API || "https://github.com";
+      const answer = await fetch(`${api}/repos/${repo}/releases/latest`, { headers: { accept: "application/vnd.github+json", "user-agent": "deck-plugin-updater" }, signal: AbortSignal.timeout(1e4) });
+      if (!answer.ok) return null;
+      const { tag_name: tag, assets = [] } = await answer.json();
+      const file = assets.find(({ name }) => name === `${repo.split("/")[1]}.zip`);
+      const sum = /^sha256:([0-9a-f]{64})$/.exec(file?.digest || "")?.[1];
+      if (!parts(tag) || !sum || !file.browser_download_url.startsWith(`${from}/${repo}/releases/download/`)) return null;
+      return { version: parts(tag).join("."), url: file.browser_download_url, sum };
+    }
+    async function download({ url, sum }) {
+      const answer = await fetch(url, { headers: { "user-agent": "deck-plugin-updater" }, signal: AbortSignal.timeout(6e4) });
+      if (!answer.ok || Number(answer.headers.get("content-length")) > MAX_BYTES) throw new Error("download");
+      const data = Buffer.from(await answer.arrayBuffer());
+      if (crypto.createHash("sha256").update(data).digest("hex") !== sum) throw new Error("damaged");
+      return data;
+    }
+    var unzip = (zip, to) => new Promise((resolve, reject) => {
+      execFile(path2.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-xf", path2.basename(zip), "-C", path2.basename(to)], { cwd: path2.dirname(zip), windowsHide: true, timeout: 6e4 }, (error) => error ? reject(error) : resolve());
+    });
+    var actionsOf = ({ Actions }) => Actions.map(({ UUID }) => UUID);
+    function isSafe(folder, version) {
+      const manifest = readJson(path2.join(folder, "manifest.json"));
+      const known = actionsOf(manifest);
+      return manifest.Version === version && actionsOf(readJson(path2.join(FOLDER, "manifest.json"))).every((id) => known.includes(id)) && fs.existsSync(path2.join(folder, manifest.CodePath)) && manifest.Actions.every(({ PropertyInspectorPath: panel }) => !panel || fs.existsSync(path2.join(folder, panel)));
+    }
+    function updater2(repo, beforeUpdate = () => {
+    }) {
+      const { Version: version } = readJson(path2.join(FOLDER, "manifest.json"));
+      let latest = null;
+      let lookedAt = 0;
+      let busy = false;
+      async function look() {
+        if (latest && Date.now() - lookedAt < LOOK_AGAIN_MS) return;
+        try {
+          latest = await newest(repo);
+        } catch {
+          latest = null;
+        }
+        lookedAt = Date.now();
+      }
+      async function status() {
+        await look();
+        let last = null;
+        try {
+          last = readJson(path2.join(WORK, "result.json"));
+        } catch {
+        }
+        return { type: "update", version, latest: latest?.version || null, available: Boolean(latest && isNewer(latest.version, version)), failed: last && !last.ok && last.version === latest?.version ? last.reason : null };
+      }
+      async function install() {
+        const failed = (reason) => ({ type: "update-failed", reason });
+        await look();
+        if (!latest || !isNewer(latest.version, version)) return status();
+        const app = await deckApp();
+        if (!app) return failed(`The deck software couldn't be found. ${BY_HAND}`);
+        const fresh = path2.join(WORK, "new");
+        try {
+          const data = await download(latest);
+          fs.rmSync(WORK, { recursive: true, force: true });
+          fs.mkdirSync(fresh, { recursive: true });
+          const zip = path2.join(WORK, "new.zip");
+          fs.writeFileSync(zip, data);
+          await unzip(zip, fresh);
+          if (!isSafe(path2.join(fresh, path2.basename(FOLDER)), latest.version)) throw new Error("unsafe");
+        } catch (error) {
+          return failed(`${error.message === "damaged" || error.message === "unsafe" ? "The new version didn't pass its checks." : "The new version couldn't be downloaded."} ${BY_HAND}`);
+        }
+        try {
+          beforeUpdate();
+          const script = path2.join(WORK, "swap.js");
+          fs.copyFileSync(path2.join(__dirname, "swap.js"), script);
+          fs.writeFileSync(path2.join(WORK, "waiting"), latest.version);
+          spawn(process.execPath, [script, JSON.stringify({ folder: FOLDER, work: WORK, version: latest.version, app })], { cwd: WORK, detached: true, stdio: "ignore", windowsHide: true }).unref();
+        } catch {
+          return failed(`The update couldn't be started. ${BY_HAND}`);
+        }
+        return { type: "updating", version: latest.version };
+      }
+      return {
+        async answer(type) {
+          if (type === "update-status") return status();
+          if (type !== "update-install" || busy) return null;
+          busy = true;
+          const reply = await install();
+          busy = reply.type === "updating";
+          return reply;
+        },
+        // Call once the deck has let us in. After an update, this is how swap.js knows the new version works.
+        started() {
+          setTimeout(() => {
+            try {
+              if (fs.readFileSync(path2.join(WORK, "waiting"), "utf8") === version) fs.writeFileSync(path2.join(WORK, "started"), version);
+            } catch {
+            }
+          }, 2e3);
+        }
+      };
+    }
+    module2.exports = { updater: updater2, isNewer, deckApp };
+  }
+});
+
+// src/fill.js
+var require_fill = __commonJS({
+  "src/fill.js"(exports2, module2) {
+    var { spawn } = require("node:child_process");
+    var crypto = require("node:crypto");
+    var fs = require("node:fs");
+    var path2 = require("node:path");
+    var { deckApp } = require_update();
     var TILE2 = "com.soalverse.deckpet.tile";
     var NEEDS_ROOM = "This key becomes the middle of the pet, so it needs a key on every side. Move it to the middle row, away from the left and right edges.";
     function block(at, size) {
@@ -5286,16 +5420,6 @@ var require_fill = __commonJS({
       }
       return null;
     }
-    function deckApp() {
-      if (process.env.DECKPET_APP) return Promise.resolve(JSON.parse(process.env.DECKPET_APP));
-      return new Promise((resolve) => {
-        execFile("powershell.exe", ["-NoProfile", "-Command", `[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process -Id ${process.ppid}).Path`], { windowsHide: true, timeout: 1e4 }, (error, out2) => {
-          const file = error ? "" : out2.trim();
-          const owns = file && process.execPath.toLowerCase().startsWith(`${path2.dirname(file).toLowerCase()}${path2.sep}`);
-          resolve(owns ? { pid: process.ppid, file } : null);
-        });
-      });
-    }
     async function fillAround2(mark, size, backup) {
       const folder = process.env.DECKPET_LAYOUTS || path2.join(__dirname, "..", "..", "..", "profiles");
       let file = null;
@@ -5327,11 +5451,12 @@ var { Canvas } = require_canvas();
 var { ROLES, TILE, ZOOM_STEPS, drawStatsKey, drawZoomies, drawTile, drawScene, drawGame, drawControl, drawSwitch, sceneTile } = require_draw();
 var { newGame, step, move } = require_game();
 var { assignSlots } = require_layout();
-var { loadSave, writeSave, keepCopy } = require_save();
+var { loadSave, writeSave, writeSafely, keepCopy } = require_save();
 var { fromFile, describe, exportPets } = require_transfer();
 var { PETS, isKnown, wake, moveIn, onlyPet, switchTo, nextPet, firstFree } = require_pets();
 var { music, listen } = require_music();
 var { offer, fillAround } = require_fill();
+var { updater } = require_update();
 var SAVE_FILE = process.env.DECKPET_SAVE || path.join(os.homedir(), ".deckpet.json");
 var SWITCH_ACTION = "com.soalverse.deckpet.switch";
 var SINGLE_ACTION = "com.soalverse.deckpet.single";
@@ -5349,6 +5474,7 @@ var mayDance = saved?.dance !== false;
 var pet = pets[current];
 var home = () => ({ current, pets: { ...pets, [current]: pet }, out: out(), ...!mayDance && { dance: false } });
 var save = () => writeSave(SAVE_FILE, home());
+var updates = updater("soalverse/deck-pet", () => writeSafely(path.join(path.dirname(SAVE_FILE), ".deckpet-before-update.json"), JSON.stringify(home())));
 var tiles = /* @__PURE__ */ new Map();
 var filling = false;
 var deckSize = { columns: 5, rows: 3 };
@@ -5545,6 +5671,7 @@ async function fillIn(key) {
   return { type: "failed", reason };
 }
 async function answerPanel({ type, text, key, pet: chosen, on } = {}) {
+  if (type?.startsWith?.("update-")) return updates.answer(type);
   const now = Date.now();
   if (type === "dance" && typeof on === "boolean") {
     mayDance = on;
@@ -5656,7 +5783,10 @@ function draw() {
     show(context, canvas);
   }
 }
-ws.on("open", () => ws.send(JSON.stringify({ event: arg("-registerEvent"), uuid: arg("-pluginUUID") })));
+ws.on("open", () => {
+  ws.send(JSON.stringify({ event: arg("-registerEvent"), uuid: arg("-pluginUUID") }));
+  updates.started();
+});
 ws.on("message", (raw) => {
   const { event, action, context, payload } = JSON.parse(raw.toString());
   if (event === "willAppear") {

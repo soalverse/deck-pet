@@ -1,9 +1,10 @@
 // Fills in the 3x3 block around one key. Control Deck has no way for a plugin to add keys, so this adds them to its
 // saved layout. That only works while it's closed, so fill-in.js closes it, adds the keys and opens it again.
-const { execFile, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { deckApp } = require('./update');
 
 const TILE = 'com.soalverse.deckpet.tile';
 const NEEDS_ROOM = 'This key becomes the middle of the pet, so it needs a key on every side. Move it to the middle row, away from the left and right edges.';
@@ -52,18 +53,6 @@ function findLayout(folder, mark) {
     try { if (Object.values(read(file).Actions || {}).some((key) => key?.Settings?.fill === mark)) return file; } catch {}
   }
   return null;
-}
-
-// The deck software this plugin runs in. It has to be the one that owns the Node we're running on.
-function deckApp() {
-  if (process.env.DECKPET_APP) return Promise.resolve(JSON.parse(process.env.DECKPET_APP));
-  return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process -Id ${process.ppid}).Path`], { windowsHide: true, timeout: 10000 }, (error, out) => {
-      const file = error ? '' : out.trim();
-      const owns = file && process.execPath.toLowerCase().startsWith(`${path.dirname(file).toLowerCase()}${path.sep}`);
-      resolve(owns ? { pid: process.ppid, file } : null);
-    });
-  });
 }
 
 // Checks everything first. Resolves to a reason if nothing was done, or null once Control Deck is about to close.
