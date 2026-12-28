@@ -133,6 +133,10 @@ It starts easy and keeps getting harder:
 
 Letting water go by is never a miss.
 
+## More D6 plugins
+
+See all my plugins for the fifine AmpliGame D6 in one place: **[fifine-d6-plugins](https://github.com/soalverse/fifine-d6-plugins)**.
+
 ## Build it yourself
 
 Needs Node.js 20 or newer.
