@@ -1,6 +1,6 @@
 # Deck Pet
 
-Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the dog, Charlie the bunny and Fred the turtle. Feed them, wash them, play a catching game with them, dance along to Spotify, and level each one up over a year.
+A free virtual pet plugin for the **fifine D6** (fifine AmpliGame D6). Pixel pets live on your keys: Simba the cat, Cleo the dog, Charlie the bunny and Fred the turtle. Feed them, wash them, play a catching game with them, dance along to Spotify, and level each one up over a year.
 
 <img src="docs/preview.png" width="640" alt="Six panels, one under the other: the four pets, a pet's nine keys, the stats screen, the catching game, roam mode and zoomies">
 
