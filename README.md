@@ -2,7 +2,7 @@
 
 Pixel pets that live on your **fifine AmpliGame D6**: Simba the cat, Cleo the dog, Charlie the bunny and Fred the turtle. Feed them, wash them, play a catching game with them, dance along to Spotify, and level each one up over a year.
 
-![The buttons for Simba, Cleo, Charlie and Fred, then the stats screen, the catching game, roam mode and a berry frenzy](docs/preview.png)
+<img src="docs/preview.png" width="640" alt="Six panels, one under the other: the four pets, a pet's nine keys, the stats screen, the catching game, roam mode and zoomies">
 
 ## Compatibility
 
